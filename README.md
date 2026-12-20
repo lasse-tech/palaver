@@ -47,10 +47,21 @@ Server: Go (see `server/go.mod`), `golangci-lint` v2 and PostgreSQL.
 Client: Node.js 22.12 or later (the packaging tools load ES modules with `require`).
 
 `make install` builds the client only, on every platform. On **macOS** it copies `Palaver.app`
-to `~/Applications` (`make uninstall` removes it). The app is ad-hoc signed,
-so it runs on the Mac that built it; on first use macOS asks for the
+to `~/Applications` (`make uninstall` removes it); on first use macOS asks for the
 microphone, and screen sharing needs *System Settings → Privacy & Security →
 Screen Recording* (restart Palaver after granting it).
+
+The macOS app is signed with a Developer ID certificate and runs under the hardened runtime
+(`client/resources/entitlements.mac.plist`). `make dist-mac` builds a DMG for other Macs: signed,
+notarized and stapled. It submits with a notarytool keychain profile named by
+`MAC_NOTARY_PROFILE` (default `palaver`), stored once with an App Store Connect API key:
+
+```
+xcrun notarytool store-credentials palaver --key ~/.appstoreconnect/private_keys/AuthKey_KEYID.p8 --key-id KEYID --issuer ISSUER-UUID
+```
+
+Without a Developer ID certificate, `npm run dist:mac-adhoc` in `client/` builds an ad-hoc signed
+app instead; it runs on the Mac that built it.
 
 On **Linux**, the AppImage needs libfuse 2. Arch and CachyOS do not install
 it by default: `sudo pacman -S fuse2` (`make install` points it out).

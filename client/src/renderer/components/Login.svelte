@@ -33,6 +33,7 @@
   import Logo from "./ui/Logo.svelte";
   import Notice from "./ui/Notice.svelte";
   import PasswordInput from "./ui/PasswordInput.svelte";
+  import PoweredBy from "./ui/PoweredBy.svelte";
   import QrSignIn from "./QrSignIn.svelte";
   import Screen from "./ui/Screen.svelte";
 
@@ -407,6 +408,7 @@
     onsubmit={(e: SubmitEvent) => void submit(e)}
     oninput={(e: Event & { currentTarget: HTMLFormElement }) => (missing = missing && stillMissing(e.currentTarget))}
   >
+    {#if fixedServer}<PoweredBy />{/if}
     {#if mode !== "recover"}
       <div class="pv-seg" role="tablist" aria-label={t("login.modes")}>
         <button

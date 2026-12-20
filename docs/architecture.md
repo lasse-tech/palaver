@@ -196,9 +196,12 @@ explains.
   - Full WebRTC stack including echo cancellation, noise suppression, AGC
   - Screen capture on Windows, X11, Wayland (via xdg-desktop-portal +
     PipeWire) and macOS (needs the Screen Recording permission) out of the box
-  - macOS builds are ad-hoc signed for now: they run on the Mac that built
-    them. Handing a build to others needs an Apple Developer ID, hardened
-    runtime (with the audio-input entitlement) and notarization.
+  - macOS builds are signed with a Developer ID certificate under the hardened
+    runtime (JIT and unsigned executable memory for V8, audio-input and camera
+    for voice channels; `client/resources/entitlements.mac.plist`). `make
+    dist-mac` notarizes and staples the DMG, so Gatekeeper clears it offline.
+    Builds on a Mac without the certificate stay ad-hoc signed
+    (`npm run dist:mac-adhoc`) and run on that Mac only.
   - Downside: memory footprint next to a running game (roughly 150–300 MB)
 - Rejected: **Tauri** — relies on WebKitGTK on Linux, whose WebRTC and
   screen-capture support is insufficient

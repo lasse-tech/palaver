@@ -21,6 +21,8 @@ BUILD   := build
 OS_NAME := $(shell uname -s)
 ## MAC_APPS: where install puts Palaver.app on macOS
 MAC_APPS ?= $(HOME)/Applications
+## MAC_NOTARY_PROFILE: notarytool keychain profile dist-mac submits with
+MAC_NOTARY_PROFILE ?= palaver
 # Only release tags: the build-* tags of the build-server workflow do not name a version.
 VERSION := $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X main.version=$(VERSION)
@@ -42,8 +44,9 @@ DEV_LIVEKIT_ENV := PALAVER_LIVEKIT_URL=ws://127.0.0.1:7880 PALAVER_LIVEKIT_API_K
 
 # The device to install on: ANDROID_SERIAL picks one when several are
 # connected, as adb and Gradle do.
+# Each platform's own default location, as Android Studio installs it.
 ## ANDROID_HOME: Android SDK
-ANDROID_HOME ?= $(HOME)/Android/Sdk
+ANDROID_HOME ?= $(if $(filter Darwin,$(OS_NAME)),$(HOME)/Library/Android/sdk,$(HOME)/Android/Sdk)
 ## ADB: adb from the SDK
 ADB          ?= $(ANDROID_HOME)/platform-tools/adb
 GRADLE       := cd android && ANDROID_HOME=$(ANDROID_HOME) ./gradlew
@@ -135,6 +138,19 @@ install: client-release
 uninstall:
 	-$(LSREGISTER) -u $(MAC_APPS)/Palaver.app
 	rm -rf $(MAC_APPS)/Palaver.app
+
+# A DMG for other Macs: signed with the Developer ID certificate, notarized and
+# stapled, so Gatekeeper clears it offline. Needs the notarytool profile
+# (`xcrun notarytool store-credentials`, README); a signed but unnotarized DMG
+# is what Gatekeeper refuses on every Mac but this one.
+## dist-mac: signed and notarized DMG in client/release, for other Macs
+dist-mac: client-deps
+	cd client && $(NPM) run dist:mac
+	dmg="$$(ls -t client/release/Palaver-$(APP_VERSION)*.dmg | head -1)"; \
+	xcrun notarytool submit "$$dmg" --keychain-profile $(MAC_NOTARY_PROFILE) --wait && \
+	xcrun stapler staple "$$dmg" && \
+	xcrun stapler validate "$$dmg" && \
+	echo "notarized: $$dmg"
 
 else
 

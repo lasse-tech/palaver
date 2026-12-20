@@ -912,6 +912,8 @@ export const de = {
   "login.connect": "Verbinden",
   "login.showPassword": "Passwort anzeigen",
   "login.hidePassword": "Passwort verbergen",
+  "powered.by": "powered by",
+  "powered.apps": "Apps für Windows und Android",
   "legal.imprint": "Impressum",
   "legal.label": "Rechtliches",
   "legal.imprintUrl": "https://palaver.social/impressum.html",

@@ -2,7 +2,7 @@
   "name": "palaver",
   "productName": "Palaver",
   "desktopName": "palaver.desktop",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Palaver – voice, text and screen chat for gamers",
   "author": "lasse tech, Lars Gossard <lars@lasse-tech.de>",
   "license": "AGPL-3.0-or-later",
@@ -27,6 +27,7 @@
     "dist:linux": "npm run build && electron-builder --linux AppImage --publish never",
     "dist:linux-packages": "npm run build && electron-builder --linux AppImage deb --publish never",
     "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "dist:mac-adhoc": "npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac dmg -c.mac.identity=- -c.mac.hardenedRuntime=false --publish never",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
     "dist:appx": "npm run build && electron-builder --win appx -c.toolsets.winCodeSign=1.1.0 --publish never"
   },
@@ -121,8 +122,9 @@
       ],
       "icon": "resources/icon-mac.png",
       "category": "public.app-category.social-networking",
-      "identity": "-",
-      "hardenedRuntime": false,
+      "hardenedRuntime": true,
+      "entitlements": "resources/entitlements.mac.plist",
+      "entitlementsInherit": "resources/entitlements.mac.plist",
       "extendInfo": {
         "NSCameraUsageDescription": "Palaver needs the camera so others can see you in voice channels.",
         "NSMicrophoneUsageDescription": "Palaver needs the microphone so others can hear you in voice channels.",

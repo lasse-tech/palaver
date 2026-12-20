@@ -913,6 +913,8 @@ export const en: Record<Key, string> = {
   "login.connect": "Connect",
   "login.showPassword": "Show password",
   "login.hidePassword": "Hide password",
+  "powered.by": "powered by",
+  "powered.apps": "Apps for Windows and Android",
   "legal.imprint": "Legal notice",
   "legal.label": "Legal",
   "legal.imprintUrl": "https://palaver.social/impressum.html",
