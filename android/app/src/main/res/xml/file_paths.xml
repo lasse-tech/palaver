@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Photos taken for the profile picture (SystemDialogs.takePhoto): the camera app writes there, the page reads. -->
+<paths>
+    <cache-path name="photos" path="photos/" />
+</paths>

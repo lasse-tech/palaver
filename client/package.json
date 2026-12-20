@@ -1,0 +1,205 @@
+{
+  "name": "palaver",
+  "productName": "Palaver",
+  "desktopName": "palaver.desktop",
+  "version": "0.5.1",
+  "description": "Palaver – voice, text and screen chat for gamers",
+  "author": "lasse tech, Lars Gossard <lars@lasse-tech.de>",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://palaver.social/",
+  "funding": "https://buymeacoffee.com/gossardla",
+  "private": true,
+  "main": "dist/main/main.mjs",
+  "scripts": {
+    "build:main": "node scripts/build-main.js",
+    "build:tokens": "node scripts/build-tokens.js",
+    "build:renderer": "vite build",
+    "build": "npm run build:main && npm run build:tokens && npm run build:renderer",
+    "build:android": "npm run build:tokens && vite build --outDir ../../dist/android/www && node scripts/build-android.js",
+    "build:web": "npm run build:tokens && vite build --config vite.web.config.ts && node scripts/build-web.js",
+    "build:xbox": "npm run build:tokens && vite build --config vite.xbox.config.ts && node scripts/build-web.js dist/xbox",
+    "check:scrypt": "node scripts/check-scrypt.js",
+    "check:curves": "node scripts/check-curves.ts",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit -p tsconfig.json && svelte-check --fail-on-warnings --tsconfig tsconfig.json",
+    "lint": "eslint --max-warnings 0 . && npm run typecheck",
+    "dist:dir": "npm run build && electron-builder --dir --publish never",
+    "dist:linux": "npm run build && electron-builder --linux AppImage --publish never",
+    "dist:linux-packages": "npm run build && electron-builder --linux AppImage deb --publish never",
+    "dist:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "dist:win": "npm run build && electron-builder --win nsis --publish never",
+    "dist:appx": "npm run build && electron-builder --win appx -c.toolsets.winCodeSign=1.1.0 --publish never"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/language": "^6.12.4",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "@fontsource/noto-sans": "^5.3.0",
+    "@fontsource/noto-sans-mono": "^5.3.0",
+    "@lezer/common": "^1.5.3",
+    "@lezer/markdown": "^1.7.2",
+    "@noble/curves": "^2.5.1",
+    "@noble/hashes": "^2.4.0",
+    "emojibase-data": "^17.0.0",
+    "lib0": "^0.2.119",
+    "livekit-client": "^2.22.3",
+    "marked": "^18.0.14",
+    "uiohook-napi": "^1.5.5",
+    "uqr": "^0.1.3",
+    "y-codemirror.next": "^0.3.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@fontsource/inter": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@livekit/rtc-node": "^1.1.0",
+    "@sveltejs/vite-plugin-svelte": "^7.3.0",
+    "@types/node": "^26.6.2",
+    "deepmerge": "file:vendor/palaver-deepmerge",
+    "electron": "^44.4.4",
+    "electron-builder": "^26.15.3",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.11.0",
+    "eslint-plugin-svelte": "^3.23.0",
+    "globals": "^17.12.0",
+    "jpeg-js": "^0.4.4",
+    "svelte": "^5.57.1",
+    "svelte-check": "^4.7.6",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.70.1",
+    "vite": "^8.3.0"
+  },
+  "type": "module",
+  "build": {
+    "appId": "de.iguild.palaver",
+    "productName": "Palaver",
+    "publish": null,
+    "copyright": "© 2026 lasse tech, Lars Gossard",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "dist/**",
+      "!dist/bot/**",
+      "!dist/seed/**",
+      "package.json"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "deb": {
+      "packageCategory": "net"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "icon": "resources/linux",
+      "category": "Network",
+      "executableName": "palaver",
+      "synopsis": "Voice, text and screen chat for gamers",
+      "desktop": {
+        "entry": {
+          "Name": "Palaver",
+          "Comment": "Voice, text and screen chat for gamers",
+          "Comment[de]": "Sprach-, Text- und Bildschirmchat für Gamer",
+          "Categories": "Network;Chat;"
+        }
+      }
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "resources/icon-mac.png",
+      "category": "public.app-category.social-networking",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Palaver needs the camera so others can see you in voice channels.",
+        "NSMicrophoneUsageDescription": "Palaver needs the microphone so others can hear you in voice channels.",
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleLocalizations": [
+          "en",
+          "de"
+        ]
+      },
+      "extraResources": [
+        {
+          "from": "resources/mac/en.lproj",
+          "to": "en.lproj"
+        },
+        {
+          "from": "resources/mac/de.lproj",
+          "to": "de.lproj"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "files": [
+        "!node_modules/uiohook-napi/build/**",
+        "!node_modules/@vencord/venmic/**"
+      ]
+    },
+    "appx": {
+      "identityName": "1886lassetech.Palaver",
+      "publisher": "CN=697C0CE1-99F6-4E24-B7D7-85A183DB58F0",
+      "publisherDisplayName": "lasse tech",
+      "displayName": "Palaver",
+      "applicationId": "Palaver",
+      "backgroundColor": "#232830",
+      "languages": [
+        "de-DE",
+        "en-US"
+      ],
+      "customManifestPath": "appxmanifest.xml"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "npmRebuild": false
+  },
+  "overrides": {
+    "app-builder-lib": {
+      "semver": "^7.8.6"
+    },
+    "@vencord/venmic": {
+      "cmake-js": "^8.0.0"
+    },
+    "temp": {
+      "rimraf": "^6.1.3"
+    },
+    "@electron/asar": "^4.3.1",
+    "@electron/get": "^5.1.0",
+    "@electron/universal": "^3.0.6",
+    "deepmerge": "$deepmerge",
+    "glob": "^14.0.3",
+    "jake": "^13.0.3",
+    "minimatch": "^11.0.4",
+    "tar": "^8.1.10"
+  },
+  "optionalDependencies": {
+    "@vencord/venmic": "^7.2.3"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "uiohook-napi": true,
+    "@vencord/venmic": true,
+    "electron-winstaller": true
+  }
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <!-- bg-0 (light). -->
+    <color name="background">#E8E5DE</color>
+    <!-- Launcher icon plate. -->
+    <color name="icon_background">#232830</color>
+    <!-- Notification accent. -->
+    <color name="brass">#F2B23A</color>
+</resources>

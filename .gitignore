@@ -1,0 +1,27 @@
+/build/
+/dist/
+/out/
+/server/palaverd
+/client/node_modules/
+/client/dist/
+/client/release/
+/client/src/renderer/design/tokens.css
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+/xbox/bin/
+/xbox/obj/
+/xbox/*.pfx
+/xbox/.vs/
+/xbox/*.user
+
+# Secrets: a local palaverd -env file, TLS and signing keys.
+*.env
+*.pem
+*.key
+*.jks
+*.keystore
+*.p12
+.env

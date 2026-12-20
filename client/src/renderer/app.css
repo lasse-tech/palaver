@@ -1,0 +1,542 @@
+/* SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* Base styles on top of the design tokens (design/tokens.css, generated). */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-200);
+  color: var(--fg);
+  font: 400 var(--pv-ts-body) var(--pv-sans);
+  -webkit-font-smoothing: antialiased;
+  /* No browser flash on taps: controls show their own pressed state (touch block below). */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Xbox (data-tv, client/src/xbox/bridge.ts): the app takes the whole screen, so the page keeps clear of TV overscan
+   itself – 5 % per edge, Microsoft's TV-safe area (48×27 of 960×540). The padding would double up with the phone
+   layout's own insets, but the console's 1280 CSS px never reach it. */
+:root[data-tv] {
+  --safe-area-inset-top: 5vh;
+  --safe-area-inset-right: 5vw;
+  --safe-area-inset-bottom: 5vh;
+  --safe-area-inset-left: 5vw;
+}
+
+:root[data-tv] #app {
+  padding: var(--pv-inset-top) var(--pv-inset-right) var(--pv-inset-bottom) var(--pv-inset-left);
+}
+
+/* No pointer on the TV: the resize grips (components/ui/Splitter, SplitPane) would only catch the controller, whose
+   arrows then resize instead of moving on. Hidden, not removed, so the layout stays; focus skips hidden elements. */
+:root[data-tv] .splitter,
+:root[data-tv] .pv-splitter {
+  visibility: hidden;
+}
+
+/* A select or slider engaged by the controller (lib/gamepad.ts): the stick changes its value. */
+:root[data-tv] [data-engaged] {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Controller focus is moved by script (lib/gamepad.ts); where :focus-visible does not follow programmatic focus,
+   the ring still shows. */
+:root[data-tv] :focus:not(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+}
+
+/* Inputs: size-control high, line-strong border (≥3:1), focus ring below. */
+input,
+select {
+  width: 100%;
+  height: var(--pv-h-control);
+  background: var(--bg-300);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--pv-radius-md);
+  padding: 0 var(--space-3);
+  color: var(--fg);
+}
+
+/* Touch: plain fields as tall as .pv-input and the buttons beside them (the design system's pointer: coarse sizes);
+   16px: no zoom-in on focus. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select {
+    height: var(--size-touch);
+    font-size: 16px;
+  }
+}
+
+/* Design system chevron (.pv-select) instead of the native one. */
+select {
+  appearance: none;
+  padding-right: 32px;
+  cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-muted) 50%),
+    linear-gradient(135deg, var(--fg-muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* A required field left empty (lib/forms.ts). */
+input[aria-invalid],
+select[aria-invalid] {
+  border-color: var(--live);
+}
+
+input::placeholder {
+  color: var(--fg-subtle);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+.focusable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+label.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font: 500 var(--pv-ts-label) var(--pv-sans);
+  color: var(--fg);
+}
+
+.hint {
+  font: 400 var(--pv-ts-caption) var(--pv-sans);
+  color: var(--fg-muted);
+}
+
+.overline {
+  font: var(--pv-fw-bold) var(--pv-ts-overline) var(--pv-sans);
+  letter-spacing: var(--pv-overline-track);
+  text-transform: var(--pv-overline-case);
+  color: var(--fg-subtle);
+}
+
+.title-md {
+  font: var(--pv-fw-bold) var(--pv-ts-title) var(--pv-display);
+}
+
+/* Neon: glow on large display type (--pv-text-glow). */
+.title-md {
+  text-shadow: var(--pv-text-glow);
+}
+
+.error {
+  margin: 0;
+  color: var(--live);
+  font: 500 var(--pv-ts-label) var(--pv-sans);
+}
+
+/* A text link that is a button (opens the browser or a dialog). */
+.linklike {
+  background: none;
+  border: 0;
+  padding: 2px;
+  color: var(--brass-text);
+  font: 500 var(--pv-ts-label) var(--pv-sans);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.linklike:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Modals: scrim behind, bg-300 panel with shadow-pop, space-6 padding. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  padding: var(--space-4);
+  overflow: auto;
+  z-index: 10;
+}
+
+.modal {
+  margin: auto;
+  background: var(--bg-300);
+  border: 1px solid var(--line);
+  border-radius: var(--pv-radius-lg);
+  box-shadow: var(--shadow-pop);
+  padding: var(--space-6);
+  width: min(520px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.modal .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* Narrow window: dialog fills the window with a margin, scrolls vertically. */
+@media (width < 700px) {
+  .modal-backdrop {
+    padding: var(--space-2);
+  }
+
+  .modal {
+    width: 100%;
+    padding: var(--space-5);
+  }
+}
+
+@media (width <= 480px) {
+  .modal .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal .actions .pv-btn {
+    width: 100%;
+  }
+}
+
+/* Narrow and touch (phones): dialogs as bottom sheets; same condition as sheetLayout in lib/motion.ts. */
+@media (width < 700px) and (hover: none) and (pointer: coarse) {
+  .modal-backdrop {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .modal {
+    margin: auto 0 0;
+    width: 100%;
+    max-height: calc(100% - 24px);
+    overflow: auto;
+    border-width: 1px 0 0;
+    border-radius: var(--pv-radius-lg) var(--pv-radius-lg) 0 0;
+    padding: var(--space-2) var(--space-5) var(--space-6);
+  }
+
+  .modal::before {
+    content: "";
+    flex: none;
+    width: 32px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line-strong);
+    margin: 4px auto 0;
+  }
+
+  .modal .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal .actions .pv-btn {
+    width: 100%;
+  }
+}
+
+/* Touch: 22 px icons in small icon buttons. */
+@media (pointer: coarse) {
+  .pv-iconbtn--sm .pv-icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* Touch: undoes design/components.css hover styles (sticky hover, #18, #10). */
+@media (hover: none) and (pointer: coarse) {
+  .pv-btn--primary:hover {
+    filter: none;
+  }
+
+  .pv-btn--secondary:hover {
+    background: transparent;
+  }
+
+  .pv-btn--ghost:hover {
+    background: transparent;
+    color: var(--fg-muted);
+  }
+
+  .pv-iconbtn:hover {
+    background: var(--bg-300);
+  }
+
+  .pv-iconbtn--sm:hover {
+    background: transparent;
+    color: var(--fg-muted);
+  }
+
+  .pv-iconbtn--off:hover {
+    background: var(--fg);
+    filter: none;
+  }
+
+  .pv-iconbtn--on:hover {
+    background: var(--pulse);
+    filter: none;
+  }
+
+  .pv-iconbtn--danger:hover {
+    background: var(--live);
+    filter: none;
+  }
+
+  .pv-composer__send:hover {
+    color: var(--brass-text);
+  }
+
+  .pv-channel:hover {
+    background: transparent;
+    color: var(--fg-muted);
+  }
+
+  .pv-channel--unread:hover {
+    color: var(--fg);
+  }
+
+  .pv-channel--active:hover {
+    background: var(--bg-400);
+    color: var(--fg);
+  }
+
+  .pv-msg:hover {
+    background: transparent;
+  }
+
+  .pv-msg--mention:hover {
+    background: var(--brass-tint);
+  }
+
+  .pv-seg__opt:hover {
+    color: var(--fg-muted);
+  }
+
+  .pv-seg__opt--on:hover {
+    color: var(--fg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+
+/* Scrollbars only on container hover, space reserved; not on touch. */
+@media (hover: hover), (pointer: fine), (pointer: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  /* Faint muted thumb, no track. */
+  *:hover {
+    scrollbar-color: color-mix(in srgb, var(--fg-muted) 30%, transparent) transparent;
+  }
+}
+
+/* Phones: pane switches slide 30 px with a fade (navigate); same pane cross-fades. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(pane),
+  ::view-transition-new(pane) {
+    animation-duration: 240ms;
+    animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  html[data-slide="forward"]::view-transition-old(pane) {
+    animation-name: pv-out-start;
+  }
+
+  html[data-slide="forward"]::view-transition-new(pane) {
+    animation-name: pv-in-end;
+  }
+
+  html[data-slide="back"]::view-transition-old(pane) {
+    animation-name: pv-out-end;
+  }
+
+  html[data-slide="back"]::view-transition-new(pane) {
+    animation-name: pv-in-start;
+  }
+
+  /* Top bar text cross-fades. */
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 160ms;
+  }
+}
+
+@keyframes pv-out-start {
+  to {
+    transform: translateX(-30px);
+    opacity: 0;
+  }
+}
+
+@keyframes pv-in-end {
+  from {
+    transform: translateX(30px);
+    opacity: 0;
+  }
+}
+
+@keyframes pv-out-end {
+  to {
+    transform: translateX(30px);
+    opacity: 0;
+  }
+}
+
+@keyframes pv-in-start {
+  from {
+    transform: translateX(-30px);
+    opacity: 0;
+  }
+}
+
+/* Touch: pressed state; buttons shrink, rows darken. */
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .pv-btn,
+  .pv-iconbtn,
+  .pv-sheet__emoji,
+  .pv-ptt__disc {
+    transition:
+      transform 0.12s cubic-bezier(0.2, 0, 0, 1),
+      background-color 0.12s ease-out;
+  }
+
+  .pv-btn:active:not(:disabled),
+  .pv-iconbtn:active:not(:disabled),
+  .pv-sheet__emoji:active {
+    transform: scale(0.94);
+  }
+
+  .pv-channel,
+  .pv-sheet__item {
+    transition: background-color 0.12s ease-out;
+  }
+
+  .pv-channel:active:not(:disabled),
+  .pv-sheet__item:active {
+    background: var(--bg-400);
+  }
+
+  /* Other rows: settings, pickers, members, people in a voice channel (:is outranks the components' own rules). */
+  :is(.pv-row, .pv-settings__item, .member, .person) {
+    transition: background-color 0.12s ease-out;
+  }
+
+  :is(.pv-row, .pv-settings__item, .member, .person):active:not(:disabled) {
+    background: var(--bg-400);
+  }
+}
+
+/* Phones: the channel and member lists come in row by row whenever their pane is shown (a hidden pane restarts its
+   animations); backwards only, so nothing holds a transform afterwards. Without sibling-index() all rows come at once. */
+@media (width < 700px) and (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .channel-list > :not(.sortable),
+  .channel-list > .sortable > *,
+  .members li {
+    animation: pv-list-in 200ms cubic-bezier(0.2, 0, 0, 1) backwards;
+    animation-delay: calc(min(sibling-index(), 12) * 16ms);
+  }
+}
+
+@keyframes pv-list-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Touch: entry animations; banners drop in, bottom bars rise, tiles scale, menus unfold. */
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  .banner,
+  .sent,
+  p.error[role="alert"],
+  span[role="status"],
+  p[role="status"] {
+    animation: pv-drop-in 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .pv-callpanel,
+  .replying,
+  .pending,
+  .pv-msg.arrived {
+    animation: pv-rise-in 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .pv-tile,
+  .pv-channel__person,
+  .pv-ptt {
+    animation: pv-scale-in 220ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .menu[role="menu"] {
+    transform-origin: top left;
+    animation: pv-unfold 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+}
+
+@keyframes pv-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes pv-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@keyframes pv-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes pv-unfold {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}

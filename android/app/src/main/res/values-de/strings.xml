@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<resources>
+    <string name="webview_outdated">Palaver braucht ein aktuelles Android System WebView. Bitte aktualisiere es im Play Store.</string>
+    <string name="no_app_for_link">Keine App kann diesen Link öffnen.</string>
+    <string name="channel_call">Sprachkanal</string>
+    <string name="channel_call_description">Erscheint, solange du in einem Sprachkanal bist oder deinen Bildschirm teilst.</string>
+    <string name="channel_messages">Nachrichten</string>
+    <string name="notification_action_failed">Nicht gesendet: Palaver ist nicht bereit. Öffne die App und versuche es erneut.</string>
+    <string name="channel_messages_description">Neue Nachrichten, wie in den Einstellungen von Palaver festgelegt.</string>
+</resources>

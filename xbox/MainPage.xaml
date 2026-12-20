@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<Page
+  x:Class="Palaver.Xbox.MainPage"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="using:Microsoft.UI.Xaml.Controls"
+  Background="#232830">
+
+  <!-- Stretched: the page gets 1280x720 CSS px at 150% on the console, wide
+       enough for the member list (1100 px). TV overscan is kept clear in CSS
+       (app.css, data-tv). Not focusable until CoreWebView2 exists
+       (MainPage.OnNavigationCompleted). -->
+  <controls:WebView2 x:Name="Web" IsTabStop="False" />
+</Page>

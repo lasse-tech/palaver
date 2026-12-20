@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Version catalog.
+[versions]
+agp = "9.5.3"
+compileSdk = "37"
+compileSdkMinor = "1"
+minSdk = "26"
+targetSdk = "37"
+
+activity = "1.13.1"
+coreKtx = "1.20.0"
+webkit = "1.18.0"
+bouncycastle = "1.87"
+codeScanner = "16.1.0"
+exifinterface = "1.4.2"
+fragment = "1.9.2"  # the code scanner pulls in 1.0.0, too old for activity result APIs
+junit = "4.13.2"
+lintGuava = "33.8.0-jre"  # lintTool*: patched versions for AGP's lint tool
+lintCommonsLang = "3.22.0"
+lintHttpClient = "4.5.14"
+
+[libraries]
+androidx-activity = { group = "androidx.activity", name = "activity", version.ref = "activity" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
+androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "webkit" }
+bouncycastle-prov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "codeScanner" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+lintTool-guava = { group = "com.google.guava", name = "guava", version.ref = "lintGuava" }
+lintTool-commonsLang = { group = "org.apache.commons", name = "commons-lang3", version.ref = "lintCommonsLang" }
+lintTool-httpClient = { group = "org.apache.httpcomponents", name = "httpclient", version.ref = "lintHttpClient" }
+lintTool-bcpkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
+lintTool-bcutil = { group = "org.bouncycastle", name = "bcutil-jdk18on", version.ref = "bouncycastle" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

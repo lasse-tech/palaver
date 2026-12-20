@@ -1,0 +1,9 @@
+{
+  "name": "palaver-deepmerge",
+  "version": "1.0.0",
+  "description": "deepmerge for @sveltejs/vite-plugin-svelte without GHSA-gcqx-w48m-w2h4",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js"
+}

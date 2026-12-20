@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Native texts only; UI texts in client/src/renderer/lib/i18n/. -->
+<resources>
+    <string name="app_name" translatable="false">Palaver</string>
+    <string name="webview_outdated">Palaver needs a current Android System WebView. Please update it in the Play Store.</string>
+    <string name="no_app_for_link">No app can open this link.</string>
+    <string name="channel_call">Voice channel</string>
+    <string name="channel_call_description">Shown while you are in a voice channel or share your screen.</string>
+    <string name="channel_messages">Messages</string>
+    <string name="notification_action_failed">Not sent: Palaver is not ready. Open the app and try again.</string>
+    <string name="channel_messages_description">New messages, as set in Palaver\'s settings.</string>
+</resources>

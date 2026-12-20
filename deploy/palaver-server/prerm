@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# palaver-server prerm: removing the package stops and disables the servers; an upgrade
+# leaves them running until postinst restarts them.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+	systemctl disable --now palaverd.service || true
+	systemctl disable --now 'palaverd@*.service' || true
+fi
+
+exit 0

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Palaver
+Comment=Voice, text and screen chat for gamers
+Comment[de]=Sprach-, Text- und Bildschirmchat für Gamer
+Exec=palaver %U
+Icon=palaver
+Terminal=false
+Categories=Network;Chat;
+StartupWMClass=palaver

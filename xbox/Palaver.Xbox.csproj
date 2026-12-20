@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!--
+  UWP (WinUI 2) host for the Palaver renderer in WebView2. Xbox is x64 only.
+  Modern .NET with Native AOT instead of .NET Native, which only gets fixes
+  (https://learn.microsoft.com/windows/uwp/dotnet-native/modernize-uwp-apps-with-dotnet).
+  Self-contained: the package no longer needs the Microsoft.NET.CoreRuntime
+  framework packages on the console.
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <UseUwp>true</UseUwp>
+    <!-- Explicit: the WebView2 package picks its C#/WinRT projection by it,
+         and evaluates before the SDK would default it from UseUwp. -->
+    <UseUwpTools>true</UseUwpTools>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RootNamespace>Palaver.Xbox</RootNamespace>
+    <AssemblyName>Palaver.Xbox</AssemblyName>
+    <DefaultLanguage>en-US</DefaultLanguage>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+
+    <Product>Palaver</Product>
+    <Description>Voice, text and screen sharing for gamers</Description>
+    <Company>lasse tech</Company>
+    <Copyright>Copyright 2026 lasse tech, Lars Gossard</Copyright>
+    <Version>0.3.0.0</Version>
+
+    <AppxBundle>Never</AppxBundle>
+    <AppxBundlePlatforms>x64</AppxBundlePlatforms>
+    <AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
+  </PropertyGroup>
+
+  <!-- Signing for Dev Mode is per machine: Visual Studio writes the certificate
+       (PackageCertificateThumbprint from the user store, or a .pfx as
+       PackageCertificateKeyFile) into the untracked Palaver.Xbox.csproj.user.
+       Its subject must match the manifest's Publisher. Not set here: the .user
+       file is imported after this, so a fallback here could not tell that a
+       thumbprint is set, and a thumbprint next to a .pfx fails validation. -->
+
+  <ItemGroup>
+    <!-- Microsoft.UI.Xaml 2.8+ pulls in Microsoft.Web.WebView2, but an SDK from
+         2022 that predates WebView2 on Xbox (November 2023): its loader finds no
+         runtime on the console. Microsoft's Xbox samples pin a recent one. -->
+    <PackageReference Include="Microsoft.UI.Xaml" Version="2.8.7" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**\*.png" />
+    <!-- The renderer (npm run build:xbox), served to WebView2 from www as
+         https://app.palaver.example (MainPage.xaml.cs). -->
+    <Content Include="..\client\dist\xbox\**\*" Link="www\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="CheckRenderer" BeforeTargets="Build" Condition="!Exists('..\client\dist\xbox\index.html')">
+    <Error Text="client\dist\xbox is missing: build the renderer first (Makefile.bat build-xbox, or npm run build:xbox in client)." />
+  </Target>
+</Project>

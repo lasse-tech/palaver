@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Several servers on one host: %i is the server's name.
+[Unit]
+Description=Palaver app server %i
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=palaver-%i
+Group=palaver-%i
+EnvironmentFile=/opt/palaver/instances/%i/palaverd.env
+ExecStart=/opt/palaver/bin/palaverd serve
+Restart=on-failure
+RestartSec=2
+LogNamespace=palaver
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

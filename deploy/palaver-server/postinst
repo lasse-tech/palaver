@@ -1,0 +1,31 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# palaver-server postinst: the user palaver and the directories INSTALL.md
+# names, if missing; nothing is enabled or started on a first install (the
+# configuration is not there yet). An upgrade restarts the servers that run,
+# palaverd migrates the database on start.
+set -e
+
+if [ "$1" = configure ]; then
+	if ! getent passwd palaver >/dev/null; then
+		if getent group palaver >/dev/null; then
+			useradd --system --gid palaver --home-dir /opt/palaver --no-create-home --shell /usr/sbin/nologin palaver
+		else
+			useradd --system --home-dir /opt/palaver --no-create-home --shell /usr/sbin/nologin palaver
+		fi
+	fi
+	[ -d /opt/palaver/etc ] || install -d -o palaver -g palaver -m 700 /opt/palaver/etc
+	[ -d /var/log/nginx/palaver ] || install -d -o www-data -g adm -m 750 /var/log/nginx/palaver
+
+	if [ -d /run/systemd/system ]; then
+		systemctl daemon-reload
+		if [ -n "$2" ]; then
+			systemctl try-restart palaverd.service || true
+			systemctl try-restart 'palaverd@*.service' || true
+		fi
+	fi
+fi
+
+exit 0

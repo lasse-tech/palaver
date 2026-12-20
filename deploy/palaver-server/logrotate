@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# nginx's logs of the Palaver sites: daily or from 100 MB, 14 files.
+/var/log/nginx/palaver/*.log {
+	daily
+	maxsize 100M
+	rotate 13
+	missingok
+	notifempty
+	compress
+	delaycompress
+	create 0640 www-data adm
+	sharedscripts
+	postrotate
+		invoke-rc.d nginx rotate >/dev/null 2>&1
+	endscript
+}
