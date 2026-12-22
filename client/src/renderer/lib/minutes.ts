@@ -75,12 +75,12 @@ export function templateText(template: MinutesTemplate, now: Date, locale: Local
   ].join("\n");
 }
 
-/** A file name for the export: "protokoll-2026-09-29-1902.md". */
+/** A file name for the export: "notizen-2026-09-29-1902.md". */
 export function minutesFileName(startedAt: Date, locale: Locale): string {
   const d = startedAt;
   const pad = (n: number): string => String(n).padStart(2, "0");
   const stamp = `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
-  return `${locale === "de" ? "protokoll" : "minutes"}-${stamp}.md`;
+  return `${locale === "de" ? "notizen" : "notes"}-${stamp}.md`;
 }
 
 /** Saves the minutes as a Markdown file via the bridge's save dialog. */
