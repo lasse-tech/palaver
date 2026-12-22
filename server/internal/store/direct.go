@@ -26,18 +26,50 @@ type DirectPeer struct {
 }
 
 // directPerms are a member's permissions in a direct-message channel: read
-// always; write and attach if the role grants them and the peer is active.
-// Never admin.
-func directPerms(base perm.Set, peerActive bool) perm.Set {
+// always; write and attach if the role grants them and the peer is active;
+// calls (connect, speak, camera, screen share as the role grants) with an
+// active peer, never in one's own. Never admin.
+func directPerms(base perm.Set, peerActive, pair bool) perm.Set {
 	p := perm.ViewChannel
-	if !peerActive || !base.Has(perm.SendMessages) {
+	if !peerActive {
 		return p
 	}
-	p |= perm.SendMessages
-	if base.Has(perm.AttachFiles) {
-		p |= perm.AttachFiles
+	// Has, not &: an admin's role holds only the admin bit.
+	grant := func(flags ...perm.Set) {
+		for _, f := range flags {
+			if base.Has(f) {
+				p |= f
+			}
+		}
+	}
+	if base.Has(perm.SendMessages) {
+		grant(perm.SendMessages, perm.AttachFiles)
+	}
+	if pair && base.Has(perm.Connect) {
+		grant(perm.Connect, perm.Speak, perm.Camera, perm.ScreenShare)
 	}
 	return p
+}
+
+// DirectPair returns the two members of a direct-message channel (0: removed
+// account); ErrNotFound if it is none.
+func (s *Store) DirectPair(ctx context.Context, channelID int64) (a, b int64, err error) {
+	var pa, pb *int64
+	err = s.pool.QueryRow(ctx, `SELECT user_a, user_b FROM direct_channels WHERE channel_id = $1`, channelID).
+		Scan(&pa, &pb)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, 0, fmt.Errorf("look up direct channel: %w", err)
+	}
+	if pa != nil {
+		a = *pa
+	}
+	if pb != nil {
+		b = *pb
+	}
+	return a, b, nil
 }
 
 // OpenDirect returns or creates (created) the direct-message channel of two
@@ -64,7 +96,7 @@ func (s *Store) OpenDirect(ctx context.Context, userID, peerID int64) (c Channel
 		err := tx.QueryRow(ctx, `
 			SELECT `+prefixed("c", channelColumns)+` FROM direct_channels d JOIN channels c ON c.id = d.channel_id
 			WHERE d.user_a = $1 AND d.user_b = $2`, a, b).
-			Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct)
+			Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit)
 		if err == nil {
 			return nil
 		}
@@ -75,7 +107,7 @@ func (s *Store) OpenDirect(ctx context.Context, userID, peerID int64) (c Channel
 		if err := tx.QueryRow(ctx, `
 			INSERT INTO channels (kind, name, direct) VALUES ('text', 'direct', true)
 			RETURNING `+channelColumns).
-			Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct); err != nil {
+			Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit); err != nil {
 			return fmt.Errorf("insert direct channel: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO direct_channels (channel_id, user_a, user_b) VALUES ($1, $2, $3)`,
@@ -128,7 +160,8 @@ func (s *Store) DirectPeers(ctx context.Context, userID int64) (map[int64]*Direc
 // ChannelPermissions map.
 func (s *Store) directPermissions(ctx context.Context, userID int64, base perm.Set, out map[int64]perm.Set) error {
 	rows, err := s.pool.Query(ctx, `
-		SELECT d.channel_id, coalesce(p.approved_at IS NOT NULL AND p.banned_at IS NULL, false)
+		SELECT d.channel_id, coalesce(p.approved_at IS NOT NULL AND p.banned_at IS NULL, false),
+		       d.user_a IS DISTINCT FROM d.user_b
 		FROM direct_channels d
 		LEFT JOIN users p ON p.id = CASE WHEN d.user_a = $1 THEN d.user_b ELSE d.user_a END
 		WHERE $1 IN (d.user_a, d.user_b)`, userID)
@@ -138,11 +171,11 @@ func (s *Store) directPermissions(ctx context.Context, userID int64, base perm.S
 	defer rows.Close()
 	for rows.Next() {
 		var id int64
-		var active bool
-		if err := rows.Scan(&id, &active); err != nil {
+		var active, pair bool
+		if err := rows.Scan(&id, &active, &pair); err != nil {
 			return fmt.Errorf("scan direct channel: %w", err)
 		}
-		out[id] = directPerms(base, active)
+		out[id] = directPerms(base, active, pair)
 	}
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("list direct channels: %w", err)

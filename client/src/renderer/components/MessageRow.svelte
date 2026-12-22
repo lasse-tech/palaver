@@ -10,6 +10,7 @@
   import { decodeMentions, type Mentionable, parse } from "../lib/markup";
   import { pointer } from "../lib/pointer.svelte";
   import { settings } from "../lib/settings.svelte";
+  import { callNote } from "../lib/direct-calls.svelte";
   import { type Quote, quoteText, type Shown, signatureHint, signatureLabel } from "../lib/timeline";
   import Attachments from "./Attachments.svelte";
   import ComposerBox from "./ComposerBox.svelte";
@@ -19,6 +20,7 @@
   import Reactions from "./Reactions.svelte";
   import Avatar from "./ui/Avatar.svelte";
   import BotBadge from "./ui/BotBadge.svelte";
+  import UserTitle from "./ui/UserTitle.svelte";
   import Icon from "./ui/Icon.svelte";
   import IconButton from "./ui/IconButton.svelte";
 
@@ -34,6 +36,8 @@
     quote: (Quote & { loaded: boolean }) | null;
     time: Intl.DateTimeFormat;
     bot: boolean;
+    /** Author's title; missing: none. */
+    userTitle?: string | undefined;
     encrypted: boolean;
     canSend: boolean;
     canReact: boolean;
@@ -54,6 +58,8 @@
     onForward: () => void;
     onRemove: () => void;
     onSaveEdit: () => void;
+    /** Own message: re-sealed without its preview. */
+    onDropPreview: () => void;
     onJump: (id: number) => void;
     onOpenOriginal: (f: ForwardInfo) => void;
   }
@@ -68,6 +74,7 @@
     quote,
     time,
     bot,
+    userTitle,
     encrypted,
     canSend,
     canReact,
@@ -86,6 +93,7 @@
     onForward,
     onRemove,
     onSaveEdit,
+    onDropPreview,
     onJump,
     onOpenOriginal,
   }: Props = $props();
@@ -171,6 +179,7 @@
           <span class="pv-msg__author">{m.author?.display_name ?? t("text.deleted")}</span>
         {/if}
         {#if bot}<BotBadge />{/if}
+        {#if userTitle}<UserTitle title={userTitle} />{/if}
         <time class="pv-msg__time" datetime={m.at.toISOString()} title={dateTime(m.at)}>{time.format(m.at)}</time>
       </div>
     {/if}
@@ -218,7 +227,10 @@
       {/if}
     {:else if parsed}
       <div class="pv-msg__body">
-        {#if m.text}<MessageText blocks={parsed.blocks} />{/if}
+        {#if m.text !== null && callNote(m.text)}
+          {@const note = callNote(m.text)}
+          <span class="call-note"><Icon name="phone" size={16} />{note ? t(note) : ""}</span>
+        {:else if m.text}<MessageText blocks={parsed.blocks} />{/if}
         {#if m.editedAt}
           <span class="edited" title={t("text.editedAt", { at: dateTime(m.editedAt) })}>{t("text.edited")}</span>
         {/if}
@@ -234,8 +246,10 @@
     {#if m.preview && !previewOff && editing?.id !== m.id}
       <LinkCard
         preview={m.preview}
+        own={own && m.text !== null}
         onHide={() => {
-          hidePreview(api.server, m.id, true);
+          if (own && m.text !== null) onDropPreview();
+          else hidePreview(api.server, m.id, true);
         }}
       />
     {/if}
@@ -313,6 +327,14 @@
 </article>
 
 <style>
+  /* 1:1 call that nobody answered */
+  .call-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--fg-muted);
+  }
+
   .message {
     position: relative;
     outline: none;

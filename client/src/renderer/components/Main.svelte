@@ -7,7 +7,7 @@
   import { layoutLimits } from "../../shared/bridge";
   import { AfkWatch } from "../lib/afk.svelte";
   import type { Api, Channel, ChannelKind, Guest, Me, Member, Permission, User } from "../lib/api";
-  import { ApiError, hostOf } from "../lib/api";
+  import { ApiError, hostOf, shownTitle } from "../lib/api";
   import { avatars } from "../lib/avatar.svelte";
   import { onBack } from "../lib/back";
   import { trackCallStatus } from "../lib/call-status.svelte";
@@ -24,6 +24,7 @@
   import type { MainContext } from "../lib/main-context";
   import { errorText } from "../lib/messages";
   import { MinutesSession } from "../lib/minutes-session.svelte";
+  import { DirectCalls } from "../lib/direct-calls.svelte";
   import { Notifier } from "../lib/notifier.svelte";
   import { paneSwipe } from "../lib/pane-swipe";
   import { type Pane, Panes } from "../lib/panes.svelte";
@@ -67,6 +68,9 @@
   import SignOutConfirm from "./SignOutConfirm.svelte";
   import TextChannel from "./TextChannel.svelte";
   import UserPanel from "./UserPanel.svelte";
+  import DirectCallButtons from "./DirectCallButtons.svelte";
+  import IconButton from "./ui/IconButton.svelte";
+  import IncomingCall from "./IncomingCall.svelte";
   import VoiceCall from "./VoiceCall.svelte";
   import VoiceCallPanel from "./VoiceCallPanel.svelte";
   import type { Participant } from "./ui/ChannelItem.svelte";
@@ -180,6 +184,8 @@
   let phoneChatOpen = $state(false);
   /** The voice chat beside the stage; desktop: kept in the settings. */
   const chatOpen = $derived(phone ? phoneChatOpen : !settings.current.layout.voiceChatHidden);
+  /** Anchor of the minutes' template menu in the phone's top bar. */
+  let minutesAnchor = $state<HTMLElement>();
 
   function setChatOpen(open: boolean): void {
     if (phone) phoneChatOpen = open;
@@ -242,6 +248,38 @@
     },
     openPending,
   });
+  const directCalls = new DirectCalls(ctx, {
+    voice,
+    join: async (c: Channel, camera: boolean) => {
+      await joinVoice(c);
+      if (camera && voice.channel?.id === c.id && !voice.cameraOn && canCamera(c)) await run(() => voice.toggleCamera());
+    },
+    leave: leaveVoice,
+    active: () => active,
+    onRing: (call) => {
+      const c = channels.find((x) => x.id === call.channel_id);
+      const name = members.find((m) => m.id === call.caller_id)?.display_name ?? "";
+      if (c) notifier.incomingCall(c, t("call.notify", { name }), call.video ? t("call.video") : t("call.voice"));
+    },
+  });
+  /** The camera may be turned on in this channel's call. */
+  const canCamera = (c: Channel): boolean => window.palaver.canUseCamera !== false && canIn(c, "camera");
+  /** The open direct message can be called (1:1 call). */
+  const dmCallActive = $derived(
+    selectedText?.direct === true &&
+      (selectedText.peer ?? null) !== null &&
+      canIn(selectedText, "connect") &&
+      voice.channel?.id !== selectedText.id,
+  );
+  const callPeer = (video: boolean): void => {
+    const dm = selectedText;
+    if (dm) void run(() => directCalls.start(dm, video));
+  };
+  // Answered, declined or left: the call follows; the ring sound starts.
+  $effect(() => {
+    directCalls.check();
+    directCalls.ring();
+  });
   const share = new ScreenShare(voice, run);
   const profiles = new Profiles(ctx, () => heartbeat.reported);
   const server = new ServerFacts();
@@ -283,6 +321,7 @@
       live: m.sharing,
       camera: m.cameraOn,
       guest: m.guest,
+      title: m.guest ? undefined : shownTitle(members.find((x) => String(x.id) === m.identity) ?? {}),
     })),
   );
   async function run(action: () => Promise<void>): Promise<void> {
@@ -480,6 +519,14 @@
     });
   }
 
+  /** Opens the direct message with a member and rings them. */
+  async function callMember(userId: number, video: boolean): Promise<void> {
+    await openDirect(userId);
+    // selectText sets selectedText after the view transition.
+    const dm = channels.find((c) => c.direct && c.peer?.id === userId);
+    if (dm) await run(() => directCalls.start(dm, video));
+  }
+
   function openSettings(tab: SettingsArea, detail = false): void {
     settingsTab = tab;
     settingsDetail = detail;
@@ -578,6 +625,10 @@
         server.load(api, afk);
         loadSounds();
         if (voice.channel) void minutes.load();
+        if (!me.user.pending) void run(() => directCalls.refresh());
+        break;
+      case "call":
+        void run(() => directCalls.refresh());
         break;
       case "sounds":
         loadSounds();
@@ -740,6 +791,7 @@
   }
 
   function leaveVoice(): Promise<void> {
+    directCalls.hangUp();
     return run(() => voice.leave()).then(refreshMembersSoon);
   }
 
@@ -987,16 +1039,44 @@
   style:--nav-width="{navCollapsed ? (rail ? serverRailWidth : railWidth) : width('nav') + (rail ? serverRailWidth : 0)}px"
   style:--members-width="{width('members')}px"
 >
-  <MobileBar
+  {#snippet stageButtons()}
+  <!-- Phones: the call's tools in the top bar (VoiceCall's StageHead only for the minutes' view switch). -->
+  {#if voice.channel && !minutes.current && canIn(voice.channel, "speak") && !voice.channel.direct}
+    <span class="bar-anchor" bind:this={minutesAnchor}>
+      <IconButton icon="notes" size="sm" label={t("minutes.start")} onclick={() => { minutes.openMenu(minutesAnchor); }} />
+    </span>
+  {/if}
+  {#if voiceChat}
+    <IconButton
+      icon="message"
+      size="sm"
+      label={chatOpen ? t("voice.chatHide") : t("voice.chatShow")}
+      pressed={chatOpen}
+      onclick={() => {
+        navigate("content", () => { setChatOpen(!chatOpen); });
+      }}
+    />
+  {/if}
+{/snippet}
+
+{#snippet dmCallButtons()}
+  {#if selectedText}
+    <DirectCallButtons video={canCamera(selectedText)} onCall={callPeer} />
+  {/if}
+{/snippet}
+
+<MobileBar
     pane={panes.pane}
     stageChannel={stageShown ? voice.channel : null}
     selected={selectedText}
     inCall={participants.length}
+    dialing={directCalls.dialing && directCalls.outgoing?.channel.id === voice.channel?.id}
     serverName={server.name}
     pending={me.user.pending}
     onNavigate={(p: Pane) => {
       navigate(p);
     }}
+    actions={stageShown ? stageButtons : dmCallActive ? dmCallButtons : undefined}
   />
 
   <nav class="sidebar" class:with-rail={rail && !navCollapsed} aria-label={t("main.navigation")}>
@@ -1169,6 +1249,7 @@
           openSettings("audio");
         }}
         onLeave={leaveVoice}
+        dialing={directCalls.dialing && directCalls.outgoing?.channel.id === voice.channel.id}
       />
     {:else if selectedText}
       <TextChannel
@@ -1190,6 +1271,9 @@
         )}
       >
         {#snippet headerEnd()}
+          {#if dmCallActive && selectedText && !phone}
+            <DirectCallButtons video={canCamera(selectedText)} onCall={callPeer} />
+          {/if}
           {#if showMembersToggle}
             <MembersToggle hidden={membersHidden} onToggle={toggleMembers} />
           {/if}
@@ -1374,8 +1458,26 @@
       onPhoneCode={self && !window.palaver.scanQrCode ? () => (dialog = "phone") : undefined}
       onMessage={!self && !me.user.pending && can("send_messages") ? () => void openDirect(shown.id) : undefined}
       onMention={!self && canMention ? () => { insertIntoComposer(`@${shown.display_name} `); } : undefined}
+      onCall={!self && !me.user.pending && can("connect") && can("send_messages") ? (video: boolean) => void callMember(shown.id, video) : undefined}
+      canVideo={window.palaver.canUseCamera !== false && can("camera")}
     />
   {/key}
+{/if}
+{#if directCalls.incoming[0]}
+  {@const call = directCalls.incoming[0]}
+  {@const dm = channels.find((c) => c.id === call.channel_id)}
+  <IncomingCall
+    {api}
+    {call}
+    caller={members.find((m) => m.id === call.caller_id)}
+    serverName={rail ? server.name : ""}
+    canCamera={dm !== undefined && canCamera(dm)}
+    onAccept={(camera: boolean) => {
+      onActivate();
+      void run(() => directCalls.accept(call, camera));
+    }}
+    onDecline={() => void run(() => directCalls.decline(call))}
+  />
 {/if}
 {#if memberFor}
   {@const vc = memberFor.voice ? channels.find((c) => c.id === memberFor?.voice?.channel_id) : undefined}
@@ -1385,6 +1487,7 @@
     {channels}
     isAdmin={can("admin")}
     canModerateVoice={vc !== undefined && canIn(vc, "moderate")}
+    self={memberFor.id === me.user.id}
     onChanged={permissionsChanged}
     onClose={() => (memberFor = null)}
   />

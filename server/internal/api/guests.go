@@ -232,6 +232,15 @@ func (s *Server) handleGuestVoice(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	full, err := s.voiceFull(r.Context(), c, voice.Guest(g.ID))
+	if err != nil {
+		s.voiceResult(w, r, err)
+		return
+	}
+	if full {
+		writeError(w, http.StatusConflict, "voice_full")
+		return
+	}
 	afk, err := s.store.AFK(r.Context())
 	if err != nil {
 		internalError(w, r, err)

@@ -9,6 +9,7 @@
   import Login from "./components/Login.svelte";
   import Main from "./components/Main.svelte";
   import ServerRail from "./components/ServerRail.svelte";
+  import TextMenu from "./components/TextMenu.svelte";
   import Unlock from "./components/Unlock.svelte";
   import type { SignedIn } from "./lib/account";
   import { Api, ApiError, hostOf, type Me, type User } from "./lib/api";
@@ -405,6 +406,8 @@
 {#if localNetwork.prompt}
   <LocalNetworkPrompt answer={localNetwork.prompt} />
 {/if}
+
+<TextMenu />
 
 <style>
   .loading {

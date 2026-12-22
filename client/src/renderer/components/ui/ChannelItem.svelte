@@ -15,6 +15,8 @@
     camera: boolean;
     /** A guest without account (#170). */
     guest?: boolean;
+    /** Title next to the name (components/ui/UserTitle). */
+    title?: string | undefined;
   }
 </script>
 
@@ -22,6 +24,7 @@
   import { t } from "../../lib/i18n.svelte";
   import { pointer } from "../../lib/pointer.svelte";
   import Avatar from "./Avatar.svelte";
+  import UserTitle from "./UserTitle.svelte";
   import Badge from "./Badge.svelte";
   import GuestBadge from "./GuestBadge.svelte";
   import { unreadLabel } from "../../lib/format";
@@ -39,6 +42,8 @@
     /** Hidden from the default role; lock icon. */
     locked?: boolean;
     participants?: Participant[];
+    /** Voice: user limit, shown as (x/y); 0: none. */
+    limit?: number;
     /** Person context menu at viewport x, y. */
     onpersonmenu?: ((identity: string, x: number, y: number) => void) | undefined;
     /** Click on a person: profile; unset: menu. */
@@ -62,6 +67,7 @@
     disabled = false,
     locked = false,
     participants = [],
+    limit = 0,
     onpersonmenu,
     onperson,
     openPerson = null,
@@ -95,6 +101,9 @@
     >
       <Icon name={kind === "voice" ? "speaker" : "hash"} size={18} />
       <span class="pv-channel__name"><EmojiText text={name} /></span>
+      {#if kind === "voice" && limit > 0}
+        <span class={["pv-channel__limit", participants.length >= limit && "pv-channel__limit--full"]}>({participants.length}/{limit})</span>
+      {/if}
       {#if locked}
         <Icon name="lock" size={14} label={t("main.private")} class="pv-channel__lock" />
       {/if}
@@ -136,6 +145,7 @@
               <Avatar name={p.name} src={p.avatar} size="sm" speaking={p.speaking} />
               <span class="person-name">{p.isLocal ? `${p.name} (${t("main.you")})` : p.name}</span>
             {#if p.guest}<GuestBadge />{/if}
+            {#if p.title}<UserTitle title={p.title} />{/if}
             {#if p.live}<Badge tone="live">{t("voice.liveBadge")}</Badge>{/if}
             {#if p.camera}<Icon name="video" size={14} label={t("voice.cameraIsOn")} />{/if}
             {#if p.muted}<Icon name="mic-off" size={14} label={t("voice.muted")} />{/if}
@@ -144,6 +154,7 @@
             <Avatar name={p.name} src={p.avatar} size="sm" speaking={p.speaking} />
             <span class="person-name">{p.isLocal ? `${p.name} (${t("main.you")})` : p.name}</span>
             {#if p.guest}<GuestBadge />{/if}
+            {#if p.title}<UserTitle title={p.title} />{/if}
             {#if p.live}<Badge tone="live">{t("voice.liveBadge")}</Badge>{/if}
             {#if p.camera}<Icon name="video" size={14} label={t("voice.cameraIsOn")} />{/if}
             {#if p.muted}<Icon name="mic-off" size={14} label={t("voice.muted")} />{/if}

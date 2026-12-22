@@ -49,6 +49,7 @@ const bridge: Bridge = {
   pickFiles: (filter, maxBytes) =>
     ipcRenderer.invoke(Channel.pickFiles, filter, maxBytes) as Promise<PickedFile[] | null>,
   copyText: (text) => ipcRenderer.invoke(Channel.copyText, text) as Promise<void>,
+  editCommand: (command) => ipcRenderer.invoke(Channel.editCommand, command) as Promise<void>,
   certificate: (host) => ipcRenderer.invoke(Channel.certificate, host) as ReturnType<Bridge["certificate"]>,
   canShareAudio: process.platform === "win32",
   ...(process.platform === "linux"

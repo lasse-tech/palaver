@@ -84,7 +84,8 @@
       const moderation = moderationItems(vc);
       if (moderation.length > 0) out.push({ label: t("member.moderation"), danger: true, submenu: moderation });
     }
-    if (!self && (ctx.can("admin") || (vc && ctx.canIn(vc, "moderate")))) {
+    // Admins manage themselves too (title, roles).
+    if (ctx.can("admin") || (!self && vc && ctx.canIn(vc, "moderate"))) {
       out.push("separator", { label: t("member.manage"), onSelect: () => { onManage(m); } });
     }
     return out;

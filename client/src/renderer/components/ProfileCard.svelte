@@ -1,12 +1,14 @@
 <!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
-  import type { Api, Channel, Member, Role } from "../lib/api";
+  import { type Api, type Channel, type Member, type Role, shownTitle } from "../lib/api";
   import { avatars } from "../lib/avatar.svelte";
   import { t } from "../lib/i18n.svelte";
   import Avatar from "./ui/Avatar.svelte";
   import BotBadge from "./ui/BotBadge.svelte";
+  import UserTitle from "./ui/UserTitle.svelte";
   import Icon from "./ui/Icon.svelte";
+  import IconButton from "./ui/IconButton.svelte";
   import Popover from "./ui/Popover.svelte";
 
   // Member profile popover (design system: ProfilePopover).
@@ -32,6 +34,9 @@
     onPhoneCode?: (() => void) | undefined;
     onMessage?: (() => void) | undefined;
     onMention?: (() => void) | undefined;
+    /** 1:1 call; video only where the camera is allowed. */
+    onCall?: ((video: boolean) => void) | undefined;
+    canVideo?: boolean;
   }
 
   let {
@@ -49,6 +54,8 @@
     onPhoneCode,
     onMessage,
     onMention,
+    onCall,
+    canVideo = false,
   }: Props = $props();
 
   const voiceChannel = $derived(m.voice ? channels.find((c) => c.id === m.voice?.channel_id) : undefined);
@@ -75,6 +82,7 @@
           {m.display_name}{#if self}<span class="pv-profile__you">{` (${t("profile.you")})`}</span>{/if}
           {#if m.bot}<BotBadge />{/if}
         </h2>
+        {#if shownTitle(m)}<div class="title-line"><UserTitle title={shownTitle(m) ?? ""} /></div>{/if}
         <!-- Login name. -->
         {#if showUsername && m.username}<div class="pv-profile__user">@{m.username}</div>{/if}
         <div class="pv-profile__status">
@@ -85,6 +93,15 @@
           {#if m.status_text}<span class="pv-profile__custom">{m.status_text}</span>{/if}
         </div>
       </div>
+      {#if onCall && !self}
+        {@const call = onCall}
+        <div class="calls">
+          <IconButton icon="phone" size="sm" label={t("call.voice")} onclick={() => { act(() => { call(false); }); }} />
+          {#if canVideo}
+            <IconButton icon="video" size="sm" label={t("call.video")} onclick={() => { act(() => { call(true); }); }} />
+          {/if}
+        </div>
+      {/if}
     </div>
     {#if voiceChannel !== undefined || memberRoles.length > 0}
       <div class="pv-profile__facts">
@@ -137,8 +154,22 @@
               {t("member.mention")}
             </button>
           {/if}
+
         {/if}
       </div>
     {/if}
   </div>
 </Popover>
+
+<style>
+  .calls {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+  }
+
+  .title-line {
+    display: flex;
+    min-width: 0;
+  }
+</style>

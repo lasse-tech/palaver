@@ -1,6 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import type { Channel } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import type { Pane } from "../lib/panes.svelte";
@@ -18,13 +20,17 @@
     selected: Channel | null;
     /** People in the call. */
     inCall: number;
+    /** A 1:1 call still rings at the other end. */
+    dialing?: boolean;
     serverName: string;
     /** Pending accounts have no member list. */
     pending: boolean;
     onNavigate: (pane: Pane) => void;
+    /** Actions before the member button: 1:1 call, or the call's minutes and chat. */
+    actions?: Snippet | undefined;
   }
 
-  let { pane, stageChannel, selected, inCall, serverName, pending, onNavigate }: Props = $props();
+  let { pane, stageChannel, selected, inCall, dialing = false, serverName, pending, onNavigate, actions }: Props = $props();
 
   const title = $derived(
     pane === "nav"
@@ -38,17 +44,27 @@
             : (selected?.name ?? ""),
   );
   /** The channel's kind (#55). */
-  const icon = $derived<"hash" | "speaker" | null>(
+  const icon = $derived<"hash" | "speaker" | "phone" | null>(
     pane !== "content"
       ? null
-      : stageChannel || selected?.kind === "voice"
+      : stageChannel?.direct
+        ? "phone"
+        : stageChannel || selected?.kind === "voice"
         ? "speaker"
         : selected && !selected.direct
           ? "hash"
           : null,
   );
   const subtitle = $derived(
-    pane !== "content" ? "" : stageChannel ? t("voice.inChannelCount", { count: String(inCall) }) : serverName,
+    pane !== "content"
+      ? ""
+      : stageChannel?.direct
+        ? dialing
+          ? t("call.dialing")
+          : serverName
+        : stageChannel
+          ? t("voice.inChannelCount", { count: String(inCall) })
+          : serverName,
   );
 </script>
 
@@ -69,6 +85,9 @@
     </span>
     {#if subtitle}<span class="pv-topbar__sub">{subtitle}</span>{/if}
   </div>
+  {#if actions && pane === "content"}
+    {@render actions()}
+  {/if}
   {#if !pending}
     <IconButton
       icon="users"

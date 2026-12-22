@@ -189,11 +189,12 @@
   });
 
   /** The sounds by what they belong to; every event in exactly one group. */
-  const soundGroups: { title: "settings.soundsVoice" | "settings.soundsMic" | "settings.soundsShare" | "settings.soundsMessages" | "settings.soundsApp"; events: SoundEvent[] }[] = [
+  const soundGroups: { title: "settings.soundsVoice" | "settings.soundsMic" | "settings.soundsShare" | "settings.soundsMessages" | "settings.soundsCalls" | "settings.soundsApp"; events: SoundEvent[] }[] = [
     { title: "settings.soundsVoice", events: ["voice-join", "voice-leave", "member-join", "member-leave", "disconnected", "reconnected"] },
     { title: "settings.soundsMic", events: ["mute", "unmute", "deafen", "undeafen", "ptt-on", "ptt-off"] },
     { title: "settings.soundsShare", events: ["share-start", "share-stop", "share-leave", "stream-start", "stream-stop"] },
     { title: "settings.soundsMessages", events: ["message", "mention"] },
+    { title: "settings.soundsCalls", events: ["call-ring", "call-dial"] },
     { title: "settings.soundsApp", events: ["server-connected", "server-disconnected", "terminated"] },
   ];
 
@@ -455,6 +456,13 @@
           />
         </SettingsSection>
       {/if}
+      <SettingsSection title={t("settings.emoticonsTitle")}>
+        <Checkbox
+          label={t("settings.emoticons")}
+          checked={settings.current.emoticons}
+          onchange={(on: boolean) => void settings.update({ emoticons: on })}
+        />
+      </SettingsSection>
       {#if isAdmin}
         <SettingsSection title={t("settings.administration")} badge={t("settings.badgeAdmins")}>
           <Checkbox

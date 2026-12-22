@@ -208,6 +208,36 @@ func (s *Store) SetBotStatusText(ctx context.Context, userID int64, text string)
 	return u, nil
 }
 
+// SetHideTitle hides or shows the account's title.
+func (s *Store) SetHideTitle(ctx context.Context, userID int64, hide bool) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		UPDATE users u SET hide_title = $2 WHERE u.id = $1
+		RETURNING `+userColumns, userID, hide).Scan(u.fields()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	if err != nil {
+		return u, fmt.Errorf("set hide title: %w", err)
+	}
+	return u, nil
+}
+
+// SetTitle sets the title an admin gives an account; "" clears it.
+func (s *Store) SetTitle(ctx context.Context, userID int64, title string) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		UPDATE users u SET title = $2 WHERE u.id = $1
+		RETURNING `+userColumns, userID, title).Scan(u.fields()...)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	if err != nil {
+		return u, fmt.Errorf("set title: %w", err)
+	}
+	return u, nil
+}
+
 // SetStatusText sets an account's own status line; "" clears it. expires:
 // when it clears itself (ClearExpiredStatusTexts); nil: it stays.
 func (s *Store) SetStatusText(ctx context.Context, userID int64, text string, expires *time.Time) error {

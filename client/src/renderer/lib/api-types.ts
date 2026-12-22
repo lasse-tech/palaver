@@ -24,6 +24,12 @@ export interface User {
   status_text_expires_at?: string | null;
   /** A bot account: made with a bot invite, shown with a badge. */
   bot: boolean;
+  /** Given by an admin; empty: none. Missing: server before 0.6. */
+  title?: string;
+  /** Name of the highest role shown as a title; empty: none. */
+  role_title?: string;
+  /** The account hides its title. */
+  hide_title?: boolean;
 }
 
 /** Key material for the server, base64 as Go encodes []byte. */
@@ -114,6 +120,8 @@ export interface Channel {
   landing: boolean;
   /** A direct-message channel of two members (the user and peer). */
   direct: boolean;
+  /** Voice: most participants admitted by joining; 0: none. Missing: server before 0.6. */
+  user_limit?: number;
   /** Direct messages: the other member; null if that account was removed. */
   peer?: { id: number; display_name: string; avatar_version: number | null } | null;
   /** Newest message (0: none) and how far the user has read. */
@@ -140,9 +148,18 @@ export interface Motd {
   key_version?: number;
   text?: string;
   body?: string;
-  /** Shown until acknowledged. */
+  /** Shown until acknowledged (older servers; dismiss is exact). */
   require_ack?: boolean;
+  /** Missing: server before 0.6. */
+  dismiss?: MotdDismiss;
+  /** Banner colour; missing: brass. */
+  tone?: MotdTone;
 }
+
+/** When a message of the day goes: once shown, once confirmed, never. */
+export type MotdDismiss = "auto" | "ack" | "never";
+/** Banner colour of a message of the day; none: plain, no bar. */
+export type MotdTone = "brass" | "live" | "pulse" | "none";
 
 /** Running minutes of a voice channel (#120). */
 export interface MinutesInfo {
@@ -224,6 +241,8 @@ export interface Role {
   /** New members get this role; it cannot be deleted. */
   is_default: boolean;
   members: number;
+  /** The name is shown next to holders' names. Missing: server before 0.6. */
+  title?: boolean;
 }
 
 /** What a channel grants (allow) or takes away (deny) from a role. */
@@ -358,6 +377,14 @@ export type Presence = "online" | "idle" | "dnd" | "invisible" | "offline";
 
 /** Max status line length, in characters (server: maxStatusTextLen). */
 export const statusTextMax = 128;
+
+/** The title others see; undefined: none or hidden. */
+export function shownTitle(m: { title?: string; title_hidden?: boolean }): string | undefined {
+  return m.title_hidden || m.title === "" ? undefined : m.title;
+}
+
+/** Characters of a title next to a name (server: maxTitleLen). */
+export const titleMax = 32;
 /** Longest display name, as the server allows (server/internal/api/accounts.go). */
 export const displayNameMax = 32;
 
@@ -374,6 +401,12 @@ export interface Member {
   role_ids: number[];
   /** A bot account, shown with a badge. */
   bot: boolean;
+  /** Shown next to the name: given by an admin, else a role's name; missing: none. */
+  title?: string;
+  /** title is a role's name, none given. */
+  title_from_role?: boolean;
+  /** The member hides the title: shown only where admins edit it. */
+  title_hidden?: boolean;
   /** The game being played; missing: none. */
   activity?: string;
   /** The voice channel the member is in; null: none. */
@@ -481,6 +514,17 @@ export interface ServerInfo {
   voice_timeout_minutes?: number;
 }
 
+/** A ringing 1:1 call in a direct-message channel (GET /api/calls). */
+export interface DirectCall {
+  channel_id: number;
+  caller_id: number;
+  callee_id: number;
+  /** The caller asked for video. */
+  video: boolean;
+  started_at: string;
+  expires_at: string;
+}
+
 /** The events that can have a sound, as the server knows them (sound.Events). */
 export const soundEvents = [
   "voice-join",
@@ -505,6 +549,8 @@ export const soundEvents = [
   "server-connected",
   "server-disconnected",
   "terminated",
+  "call-ring",
+  "call-dial",
 ] as const;
 
 export type SoundEvent = (typeof soundEvents)[number];

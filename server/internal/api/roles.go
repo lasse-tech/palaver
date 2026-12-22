@@ -26,6 +26,8 @@ type roleJSON struct {
 	Position    int      `json:"position"`
 	IsDefault   bool     `json:"is_default"`
 	Members     int      `json:"members"`
+	// Title: the name is shown next to holders' names.
+	Title bool `json:"title"`
 }
 
 func validRoleName(name string) (string, bool) {
@@ -60,7 +62,7 @@ func (s *Server) handleRoles(w http.ResponseWriter, r *http.Request) {
 	for _, ro := range roles {
 		out = append(out, roleJSON{
 			ID: ro.ID, Name: ro.Name, Permissions: ro.Permissions.Flags(), Position: ro.Position,
-			IsDefault: ro.IsDefault, Members: ro.Members,
+			IsDefault: ro.IsDefault, Members: ro.Members, Title: ro.Title,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -71,6 +73,7 @@ func (s *Server) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 		Name        string   `json:"name"`
 		Permissions []string `json:"permissions"`
 		Position    int      `json:"position"`
+		Title       bool     `json:"title"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -85,7 +88,7 @@ func (s *Server) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_permissions")
 		return
 	}
-	ro, err := s.store.CreateRole(r.Context(), name, perms, req.Position)
+	ro, err := s.store.CreateRole(r.Context(), name, perms, req.Position, req.Title)
 	if err != nil {
 		roleError(w, r, err)
 		return
@@ -93,7 +96,7 @@ func (s *Server) handleCreateRole(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, auditRoleCreated, target(store.AuditRole, ro.ID, ro.Name),
 		detail("permissions", ro.Permissions.Flags()), detail("position", ro.Position))
 	writeJSON(w, http.StatusCreated, roleJSON{
-		ID: ro.ID, Name: ro.Name, Permissions: ro.Permissions.Flags(), Position: ro.Position,
+		ID: ro.ID, Name: ro.Name, Permissions: ro.Permissions.Flags(), Position: ro.Position, Title: ro.Title,
 	})
 }
 
@@ -106,6 +109,7 @@ func (s *Server) handleUpdateRole(w http.ResponseWriter, r *http.Request) {
 		Name        *string   `json:"name"`
 		Permissions *[]string `json:"permissions"`
 		Position    *int      `json:"position"`
+		Title       *bool     `json:"title"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -128,7 +132,7 @@ func (s *Server) handleUpdateRole(w http.ResponseWriter, r *http.Request) {
 		perms = &p
 	}
 	old, known := s.roles(r)[id]
-	if err := s.store.UpdateRole(r.Context(), id, req.Name, perms, req.Position); err != nil {
+	if err := s.store.UpdateRole(r.Context(), id, req.Name, perms, req.Position, req.Title); err != nil {
 		roleError(w, r, err)
 		return
 	}
@@ -143,6 +147,9 @@ func (s *Server) handleUpdateRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Position != nil && (!known || *req.Position != old.Position) {
 		opts = append(opts, detail("position", change(old.Position, *req.Position)))
+	}
+	if req.Title != nil && (!known || *req.Title != old.Title) {
+		opts = append(opts, detail("title", change(old.Title, *req.Title)))
 	}
 	if len(opts) > 0 {
 		s.audit(r, auditRoleUpdated, append([]auditOpt{target(store.AuditRole, id, "")}, opts...)...)

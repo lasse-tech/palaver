@@ -64,6 +64,7 @@ export function cleanSettings(json: string | null): Settings {
     previewInBackground:
       typeof raw.previewInBackground === "boolean" ? raw.previewInBackground : defaultSettings.previewInBackground,
     linkPreviews: typeof raw.linkPreviews === "boolean" ? raw.linkPreviews : defaultSettings.linkPreviews,
+    emoticons: typeof raw.emoticons === "boolean" ? raw.emoticons : defaultSettings.emoticons,
     shareGame: typeof raw.shareGame === "boolean" ? raw.shareGame : defaultSettings.shareGame,
     closeToTray: typeof raw.closeToTray === "boolean" ? raw.closeToTray : defaultSettings.closeToTray,
     adminMode: typeof raw.adminMode === "boolean" ? raw.adminMode : defaultSettings.adminMode,

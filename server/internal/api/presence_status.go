@@ -132,6 +132,57 @@ func (s *Server) handleSetBotStatusText(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, u)
 }
 
+// maxTitleLen: characters of a title next to a name.
+const maxTitleLen = 32
+
+// handleSetHideTitle hides or shows the caller's own title.
+func (s *Server) handleSetHideTitle(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Hide bool `json:"hide"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	u, err := s.store.SetHideTitle(r.Context(), caller(r.Context()).user.ID, req.Hide)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.profileChanged(u)
+	writeJSON(w, http.StatusOK, u)
+}
+
+// handleSetTitle gives a member a title (admins); "" clears it.
+func (s *Server) handleSetTitle(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req struct {
+		Title string `json:"title"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	title := strings.TrimSpace(req.Title)
+	if utf8.RuneCountInString(title) > maxTitleLen || strings.ContainsFunc(title, unicode.IsControl) {
+		writeError(w, http.StatusBadRequest, "invalid_title")
+		return
+	}
+	u, err := s.store.SetTitle(r.Context(), id, title)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	s.audit(r, auditUserTitle, target(store.AuditUser, id, u.DisplayName), detail("title", title))
+	s.profileChanged(u)
+	writeJSON(w, http.StatusOK, u)
+}
+
 // statusTextRequest sets a status line; ExpiresAt: when it clears itself.
 type statusTextRequest struct {
 	StatusText string     `json:"status_text"`

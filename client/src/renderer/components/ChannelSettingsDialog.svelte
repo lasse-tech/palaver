@@ -11,6 +11,7 @@
   import MinutesTemplates from "./MinutesTemplates.svelte";
   import type { EventStream } from "../lib/events.svelte";
   import Modal from "./Modal.svelte";
+  import VisibleFor from "./VisibleFor.svelte";
 
   interface Props {
     api: Api;
@@ -35,6 +36,8 @@
   let busy = $state(false);
   let error = $state("");
   let name = $state(untrack(() => channel.name));
+  /** Voice user limit; empty or 0: none. */
+  let limit = $state<number | null>(untrack(() => (channel.user_limit === undefined || channel.user_limit === 0 ? null : channel.user_limit)));
   /** Required fields left empty (#13). */
   let missing = $state(false);
 
@@ -90,6 +93,25 @@
     if (target instanceof HTMLElement) target.querySelectorAll("button")[next ?? 0]?.focus();
   }
 
+  /** Default role: "everyone" of the visibility choice. */
+  const everyone = $derived(roles.find((r) => r.is_default));
+  const restricted = $derived(everyone !== undefined && choice(everyone.id, "view_channel") === "deny");
+  const allowed = $derived(
+    roles.filter((r) => !r.is_default && choice(r.id, "view_channel") === "allow").map((r) => r.id),
+  );
+
+  /** Visibility as view_channel overrides: denied to the default role, allowed to the chosen roles. */
+  function setVisible(restrict: boolean, ids: number[]): void {
+    if (!everyone) return;
+    pick(everyone.id, "view_channel", restrict ? "deny" : "inherit");
+    for (const r of roles) {
+      if (r.is_default) continue;
+      const want = restrict && ids.includes(r.id);
+      if (want) pick(r.id, "view_channel", "allow");
+      else if (choice(r.id, "view_channel") === "allow") pick(r.id, "view_channel", "inherit");
+    }
+  }
+
   const adjusted = (id: number): boolean => flags.some((p) => choice(id, p) !== "inherit");
 
   async function save(e: SubmitEvent): Promise<void> {
@@ -100,6 +122,8 @@
     error = "";
     try {
       if (name.trim() !== channel.name) await api.renameChannel(channel.id, name);
+      const wanted = channel.kind === "voice" ? Math.trunc(limit ?? 0) : 0;
+      if (channel.kind === "voice" && wanted !== (channel.user_limit ?? 0)) await api.setUserLimit(channel.id, wanted);
       const overrides: ChannelOverride[] = roles.map((r) => ({
         role_id: r.id,
         // Drops flags not valid for this kind.
@@ -133,6 +157,16 @@
       <input bind:value={name} maxlength="64" required />
       <span class="hint">{t("channel.nameHint")}</span>
     </label>
+    {#if channel.kind === "voice"}
+      <label class="field">
+        {t("channel.userLimit")}
+        <input type="number" bind:value={limit} min="0" max="99" step="1" inputmode="numeric" />
+        <span class="hint">{t("channel.userLimitHint")}</span>
+      </label>
+    {/if}
+    {#if everyone && !channel.landing}
+      <VisibleFor {roles} {restricted} {allowed} disabled={!own.has("view_channel")} onChange={setVisible} />
+    {/if}
     <h3 class="overline">{t("channel.permissions")}</h3>
     {#if roles.length > 0 && roleId !== null}
       <label class="field">

@@ -25,9 +25,10 @@ docs/architecture.md, "Android client".
 - AGP 9 brings Kotlin along (built-in Kotlin): no separate Kotlin plugin
   (`android/build.gradle.kts`).
 - `versionCode` follows from the one version in `client/package.json`
-  (`app/build.gradle.kts`): `major * 1_000_000 + minor * 1_000 + patch`, so
-  every release counts up. A pre-release suffix (`-rc.1`) shares the code of
-  its release.
+  (`app/build.gradle.kts`): `(major * 1_000_000 + minor * 1_000 + patch) * 100`
+  plus N for `-rc.N` (1–98) and 99 for the release, so every pre-release and
+  release counts up and the release follows its pre-releases (the internal
+  store offers the highest code as the update). Only `-rc.N` suffixes build.
 - Release signing reads `palaver*` properties from
   `~/.gradle/gradle.properties`, never from the repo or the command line.
   Without them the release build stays unsigned.

@@ -65,6 +65,10 @@ type Server struct {
 	events    *hub
 	mutes     *serverMutes
 	requests  *requestCounter
+	// pulled: members moved into a full voice channel, admitted there once (voice.go).
+	pulled *pulledIn
+	// rings: 1:1 calls ringing (calls.go).
+	rings *rings
 
 	// deviceLinks are the open QR sign-ins (devicelink.go).
 	deviceLinks *deviceLinks
@@ -81,6 +85,8 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 		presence:  newPresence(),
 		events:    newHub(),
 		mutes:     &serverMutes{users: map[muteKey]bool{}},
+		pulled:    &pulledIn{until: map[muteKey]time.Time{}},
+		rings:     &rings{byChannel: map[int64]*ringing{}},
 		requests:  &requestCounter{},
 
 		deviceLinks: newDeviceLinks(),
@@ -113,6 +119,7 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 	s.mux.HandleFunc("PUT /api/me/presence", s.authed(0, s.handleSetPresence))
 	s.mux.HandleFunc("PUT /api/me/status-text", s.authed(0, s.handleSetStatusText))
 	s.mux.HandleFunc("PUT /api/me/display-name", s.authed(0, s.handleSetDisplayName))
+	s.mux.HandleFunc("PUT /api/me/hide-title", s.authed(0, s.handleSetHideTitle))
 	s.mux.HandleFunc("GET /api/me/keys", s.authed(0, s.handleMyKeys))
 	s.mux.HandleFunc("PUT /api/me/signing-key", s.authed(0, s.handleSetSigningKey))
 	s.mux.HandleFunc("PUT /api/me/identity-binding", s.authed(0, s.handleSetIdentityBinding))
@@ -134,6 +141,7 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 	s.mux.HandleFunc("DELETE /api/users/{id}", s.authed(perm.Admin, s.handleDeleteUser))
 	s.mux.HandleFunc("PUT /api/users/{id}/roles", s.authed(perm.Admin, s.handleSetUserRoles))
 	s.mux.HandleFunc("PUT /api/users/{id}/status-text", s.authed(perm.Admin, s.handleSetBotStatusText))
+	s.mux.HandleFunc("PUT /api/users/{id}/title", s.authed(perm.Admin, s.handleSetTitle))
 
 	// Roles for channel overrides.
 	s.mux.HandleFunc("GET /api/roles", s.authed(perm.ManageChannels, s.handleRoles))
@@ -188,6 +196,9 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 	s.mux.HandleFunc("GET /api/channels/{id}/overrides", s.authed(perm.ManageChannels, s.handleChannelOverrides))
 	s.mux.HandleFunc("PUT /api/channels/{id}/overrides", s.authed(perm.ManageChannels, s.handleSetChannelOverrides))
 	s.mux.HandleFunc("POST /api/channels/{id}/voice", s.authed(0, s.handleJoinVoice))
+	s.mux.HandleFunc("GET /api/calls", s.authed(0, s.handleCalls))
+	s.mux.HandleFunc("POST /api/channels/{id}/ring", s.authed(0, s.handleRing))
+	s.mux.HandleFunc("DELETE /api/channels/{id}/ring", s.authed(0, s.handleStopRing))
 	s.mux.HandleFunc("PUT /api/channels/{id}/voice/{uid}/mute", s.authed(0, s.handleMuteVoice))
 	s.mux.HandleFunc("DELETE /api/channels/{id}/voice/{uid}", s.authed(0, s.handleKickVoice))
 	s.mux.HandleFunc("POST /api/channels/{id}/voice/{uid}/move", s.authed(0, s.handleMoveVoice))

@@ -8,6 +8,7 @@ import type { Channel, User } from "./api";
 import { openText } from "./content";
 import { t } from "./i18n.svelte";
 import { keyringOf } from "./keyring.svelte";
+import { callNote } from "./direct-calls.svelte";
 import type { MainContext } from "./main-context";
 import { plainText } from "./markdown";
 import { parse } from "./markup";
@@ -69,8 +70,10 @@ export class Notifier {
       if (!c.landing && !keyringOf(ctx.api).current(c.id)) await keyringOf(ctx.api).load(c.id);
       const fresh = (await ctx.api.messages(c.id, { limit: 20 })).filter((m) => m.id > seen && m.author?.id !== me);
       for (const m of fresh) {
-        const text = await openText(keyringOf(ctx.api), c, m);
-        if (text === null) continue;
+        const opened = await openText(keyringOf(ctx.api), c, m);
+        if (opened === null) continue;
+        const note = callNote(opened);
+        const text = note ? t(note) : opened;
         const repliesToMe = m.reply_to?.author?.id === me;
         if (mode === "mentions" && !direct && !repliesToMe && !parse(text, ctx.members, me).mentionsMe) continue;
         const files = m.attachments?.length ?? 0;
@@ -101,6 +104,21 @@ export class Notifier {
     n.onclick = () => {
       void window.palaver.focusWindow();
       this.#o.openPending();
+    };
+  }
+
+  /** An incoming 1:1 call while the window is not in front. */
+  incomingCall(c: Channel, title: string, body: string): void {
+    if (document.hasFocus()) return;
+    if (window.palaver.notify) {
+      void window.palaver.notify({ server: this.#ctx.api.server, channel: c.id }, title, body);
+      return;
+    }
+    if (!("Notification" in window)) return;
+    const n = new Notification(title, { body, tag: `${this.#ctx.api.server}/call-${String(c.id)}` });
+    n.onclick = () => {
+      void window.palaver.focusWindow();
+      this.#o.open(c);
     };
   }
 

@@ -6,6 +6,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -53,8 +54,24 @@ func (s *Server) handleSetMotd(w http.ResponseWriter, r *http.Request) {
 		KeyVersion int    `json:"key_version"`
 		Body       []byte `json:"body"`
 		RequireAck bool   `json:"require_ack"`
+		// Dismiss, Tone: empty for older clients (require_ack, brass).
+		Dismiss string `json:"dismiss"`
+		Tone    string `json:"tone"`
 	}
 	if !decode(w, r, &req) {
+		return
+	}
+	if req.Dismiss == "" {
+		req.Dismiss = "auto"
+		if req.RequireAck {
+			req.Dismiss = "ack"
+		}
+	}
+	if req.Tone == "" {
+		req.Tone = "brass"
+	}
+	if !slices.Contains(store.MotdDismiss, req.Dismiss) || !slices.Contains(store.MotdTones, req.Tone) {
+		writeError(w, http.StatusBadRequest, "invalid_motd")
 		return
 	}
 	var version *int
@@ -73,7 +90,7 @@ func (s *Server) handleSetMotd(w http.ResponseWriter, r *http.Request) {
 		}
 		version, body = &req.KeyVersion, req.Body
 	}
-	m, err := s.store.SetMotd(r.Context(), c.ID, caller(r.Context()).user.ID, version, body, req.RequireAck)
+	m, err := s.store.SetMotd(r.Context(), c.ID, caller(r.Context()).user.ID, version, body, req.Dismiss, req.Tone)
 	switch {
 	case errors.Is(err, store.ErrUnknownVersion):
 		writeError(w, http.StatusBadRequest, "invalid_motd")
@@ -82,7 +99,7 @@ func (s *Server) handleSetMotd(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		internalError(w, r, err)
 	default:
-		s.audit(r, auditMotdSet, inChannel(c), detail("require_ack", req.RequireAck))
+		s.audit(r, auditMotdSet, inChannel(c), detail("dismiss", req.Dismiss), detail("tone", req.Tone))
 		s.events.Publish(Event{Type: EventChannels}, s.seeing(c))
 		writeJSON(w, http.StatusOK, m)
 	}

@@ -59,6 +59,54 @@ func (m *serverMutes) clearUser(userID int64) {
 	}
 }
 
+// pullValidity: how long a member moved into a full channel may join it.
+const pullValidity = time.Minute
+
+// pulledIn are members moved into a voice channel by someone in it; they may
+// join beyond its user limit until the time given, once.
+type pulledIn struct {
+	mu    sync.Mutex
+	until map[muteKey]time.Time
+}
+
+func (p *pulledIn) add(channelID int64, who voice.Who) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	for k, t := range p.until {
+		if now.After(t) {
+			delete(p.until, k)
+		}
+	}
+	p.until[muteKey{channelID, who}] = now.Add(pullValidity)
+}
+
+// take reports whether who was pulled into the channel and still may join; uses it up.
+func (p *pulledIn) take(channelID int64, who voice.Who) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	k := muteKey{channelID, who}
+	t, ok := p.until[k]
+	delete(p.until, k)
+	return ok && time.Now().Before(t)
+}
+
+// voiceFull reports whether a limited channel has no room for who (already in it: room).
+func (s *Server) voiceFull(ctx context.Context, c store.Channel, who voice.Who) (bool, error) {
+	if c.UserLimit <= 0 {
+		return false, nil
+	}
+	occupancy, err := s.voice.Occupancy(ctx)
+	if err != nil {
+		return false, err
+	}
+	in := occupancy[c.ID]
+	if slices.ContainsFunc(in, func(p voice.Participant) bool { return p.Who == who }) {
+		return false, nil
+	}
+	return len(in) >= c.UserLimit, nil
+}
+
 // voiceRights is what a participant may do in a voice channel: publish per
 // channel permissions unless server-muted, and hear others. AFK channel: no
 // publishing, no hearing, for everyone.
@@ -85,8 +133,8 @@ func withoutAFK(names []string) []string {
 	return slices.DeleteFunc(names, func(n string) bool { return slices.Contains(afkDenied, n) })
 }
 
-// voiceChannel loads a visible voice channel from the path, with the caller's
-// permissions there.
+// voiceChannel loads a visible voice channel or direct-message channel (1:1
+// call) from the path, with the caller's permissions there.
 func (s *Server) voiceChannel(w http.ResponseWriter, r *http.Request) (store.Channel, perm.Set, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -110,7 +158,7 @@ func (s *Server) voiceChannel(w http.ResponseWriter, r *http.Request) (store.Cha
 		writeError(w, http.StatusNotFound, "not_found")
 		return store.Channel{}, 0, false
 	}
-	if c.Kind != store.KindVoice {
+	if c.Kind != store.KindVoice && !c.Direct {
 		writeError(w, http.StatusBadRequest, "not_a_voice_channel")
 		return store.Channel{}, 0, false
 	}
@@ -134,12 +182,28 @@ func (s *Server) handleJoinVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := caller(r.Context())
+	full, err := s.voiceFull(r.Context(), c, voice.Member(p.user.ID))
+	if err != nil {
+		s.voiceResult(w, r, err)
+		return
+	}
+	// Full: nobody joins, admins included, unless pulled in by someone there.
+	if full && !s.pulled.take(c.ID, voice.Member(p.user.ID)) {
+		writeError(w, http.StatusConflict, "voice_full")
+		return
+	}
 	// Resets idle time.
 	s.presence.touch(p.user.ID)
 	token, err := s.voice.Token(c.ID, p.user, s.voiceRights(voice.Member(p.user.ID), c.ID, perms, afk))
 	if err != nil {
 		internalError(w, r, err)
 		return
+	}
+	// Joining a ringing 1:1 call answers it.
+	if c.Direct {
+		if rg, ok := s.rings.answer(c.ID, p.user.ID); ok {
+			s.publishCall(rg)
+		}
 	}
 	// Audits the token, not the join.
 	s.audit(r, auditVoiceJoined, inChannel(c))
@@ -303,6 +367,16 @@ func (s *Server) handleMoveVoice(w http.ResponseWriter, r *http.Request) {
 	if !theirs.Has(perm.ViewChannel) || !theirs.Has(perm.Connect) {
 		writeError(w, http.StatusForbidden, "move_target_forbidden")
 		return
+	}
+	// Into a full channel only by someone in it; the member then joins beyond the limit.
+	if to.UserLimit > 0 {
+		mover := voice.Member(caller(r.Context()).user.ID)
+		if !slices.ContainsFunc(occupancy[to.ID], func(p voice.Participant) bool { return p.Who == mover }) &&
+			len(occupancy[to.ID]) >= to.UserLimit {
+			writeError(w, http.StatusConflict, "voice_full")
+			return
+		}
+		s.pulled.add(to.ID, voice.Member(uid))
 	}
 	s.audit(r, auditVoiceMoved, target(store.AuditUser, uid, ""), inChannel(from),
 		detail("to", to.Name))

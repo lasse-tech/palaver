@@ -61,6 +61,8 @@
     /** Opens the audio settings. */
     onSettings: () => void;
     onLeave: () => void;
+    /** 1:1 call ringing at the other end. */
+    dialing?: boolean;
   }
 
   let {
@@ -91,6 +93,7 @@
     onToggleShare,
     onSettings,
     onLeave,
+    dialing = false,
   }: Props = $props();
 
   const phone = $derived(panes.phone.current);
@@ -112,8 +115,14 @@
     aria-label={t("main.inVoice", { name: channel.name })}
     style:--debug-height="{settings.current.shareStats ? debugHeight : 0}px"
   >
+    <!-- Phones: minutes and chat sit in the top bar (MobileBar); the row stays for the view switch. -->
+    {#if !phone || current}
     <div class="stage-head">
-      <h1 class="title-md heading"><Icon name="speaker" size={22} /> <EmojiText text={channel.name} /></h1>
+      <h1 class="title-md heading">
+        {#if channel.direct}<Icon name="phone" size={22} />{:else}<Icon name="speaker" size={22} />{/if}
+        <EmojiText text={channel.name} />
+        {#if dialing}<span class="dialing">{t("call.dialing")}</span>{/if}
+      </h1>
       <span class="stage-tools" bind:this={stageTools}>
         {#if current}
           <!-- Each person's own view while minutes run (StageHead). -->
@@ -145,8 +154,8 @@
               }}
             />
           {/if}
-          <span class="stage-sep" aria-hidden="true"></span>
-        {:else if ctx.canIn(channel, "speak")}
+          {#if !phone}<span class="stage-sep" aria-hidden="true"></span>{/if}
+        {:else if !phone && ctx.canIn(channel, "speak") && !channel.direct}
           <IconButton
             icon="notes"
             size="sm"
@@ -156,7 +165,7 @@
             }}
           />
         {/if}
-        {#if voiceChat}
+        {#if voiceChat && !phone}
           <IconButton
             icon="message"
             size="sm"
@@ -175,6 +184,7 @@
         {/if}
       </span>
     </div>
+    {/if}
     {#if !(withChat && phone)}
       <!-- Tiles, and below them the running minutes: split, video or minutes per person (phones: one of both). -->
       <SplitPane
@@ -202,7 +212,7 @@
         }}
       >
         {#snippet top()}
-          <StageTiles {voice} run={ctx.run} {avatarOf} {expandedScreen} {onExpand} />
+          <StageTiles {voice} run={ctx.run} {avatarOf} {expandedScreen} {onExpand} direct={channel.direct} />
         {/snippet}
         {#snippet bottom()}
           {#if current}
@@ -308,6 +318,12 @@
 </div>
 
 <style>
+  .dialing {
+    margin-left: var(--space-2);
+    font: 400 var(--pv-ts-label) var(--pv-sans);
+    color: var(--fg-muted);
+  }
+
   /* The stage, and beside it (phones: below) the voice channel's chat. */
   .call {
     flex: 1;

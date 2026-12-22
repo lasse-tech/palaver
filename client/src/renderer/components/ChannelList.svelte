@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <script lang="ts">
   import type { SidebarGroup } from "../../shared/bridge";
-  import type { Channel, ChannelKind } from "../lib/api";
+  import { type Channel, type ChannelKind, shownTitle } from "../lib/api";
   import { avatars } from "../lib/avatar.svelte";
   import { t } from "../lib/i18n.svelte";
   import type { MainContext } from "../lib/main-context";
@@ -113,6 +113,7 @@
               muted: m.voice.muted,
               live: m.voice.sharing,
               camera: m.voice.camera ?? false,
+              title: shownTitle(m),
             },
           ]
         : [],
@@ -226,6 +227,7 @@
               active={(voice.channel?.id === c.id && stageShown) || (selectedId === c.id && !stageShown)}
               disabled={!ctx.canIn(c, "connect") || voice.connecting}
               participants={voice.channel?.id === c.id ? participants : othersIn(c)}
+              limit={c.user_limit ?? 0}
               onpersonmenu={pending ? undefined : onPersonMenu}
               onperson={pending ? undefined : onPerson}
               openPerson={profileKey}

@@ -2,7 +2,7 @@
   "name": "palaver",
   "productName": "Palaver",
   "desktopName": "palaver.desktop",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Palaver – voice, text and screen chat for gamers",
   "author": "lasse tech, Lars Gossard <lars@lasse-tech.de>",
   "license": "AGPL-3.0-or-later",
@@ -190,6 +190,7 @@
     "glob": "^14.0.3",
     "jake": "^13.0.3",
     "minimatch": "^11.0.4",
+    "plist": "^5.2.2",
     "tar": "^8.1.10"
   },
   "optionalDependencies": {

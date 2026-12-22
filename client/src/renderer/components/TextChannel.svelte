@@ -4,7 +4,16 @@
   import { type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
-  import { type Api, type Channel, type Me, type Message, type Reaction } from "../lib/api";
+  import {
+    type Api,
+    type Channel,
+    type Me,
+    type Message,
+    type MotdDismiss,
+    type MotdTone,
+    type Reaction,
+    shownTitle,
+  } from "../lib/api";
   import { maxFileBytes, maxFiles } from "../lib/attachments";
   import type { ForwardInfo } from "../lib/content";
   import { Draft } from "../lib/draft.svelte";
@@ -17,7 +26,9 @@
   import { Motd } from "../lib/motd.svelte";
   import { forwardMessage, messageContent, reactionContent, withNewestKey } from "../lib/outgoing";
   import { pointer } from "../lib/pointer.svelte";
+  import { emojify } from "../lib/emoticons";
   import { firstLink } from "../lib/preview";
+  import { settings } from "../lib/settings.svelte";
   import { dayLabel, decode, grouped, newDay, type Quote, type Shown } from "../lib/timeline";
   import Composer from "./Composer.svelte";
   import ForwardDialog from "./ForwardDialog.svelte";
@@ -27,6 +38,7 @@
   import MotdCard from "./MotdCard.svelte";
   import MotdDialog from "./MotdDialog.svelte";
   import TextChannelHeader from "./TextChannelHeader.svelte";
+  import BottomSheet from "./ui/BottomSheet.svelte";
 
   interface Props {
     api: Api;
@@ -107,6 +119,8 @@
   let editing = $state<{ id: number; text: string } | null>(null);
   let confirmDelete = $state<number | null>(null);
   let replying = $state<Shown | null>(null);
+  /** Touch: message text shown selectable, for copying part of it. */
+  let selecting = $state<string | null>(null);
   let picking = $state<number | null>(null);
   let flash = $state<number | null>(null);
   let forwarding = $state<Shown | null>(null);
@@ -137,6 +151,12 @@
   const encrypted = $derived(!channel.landing);
   /** Bot accounts: badge beside the name. */
   const bots = $derived(new Set(members.filter((x) => x.bot).map((x) => x.id)));
+  const titles = $derived(
+    new Map(members.flatMap((x) => {
+      const shown = shownTitle(x);
+      return shown ? [[x.id, shown] as const] : [];
+    })),
+  );
   const fileHint = $derived(t("file.hint", { mb: maxFileBytes / 1024 / 1024, max: maxFiles }));
   const canModerate = $derived((channel.permissions ?? me.permissions).includes("moderate"));
   const canReact = $derived(canSend && !(encrypted && noKey));
@@ -366,8 +386,8 @@
     });
   });
 
-  async function saveMotd(text: string, requireAck: boolean): Promise<void> {
-    await motd.save(api, channel, me.user.id, text, requireAck);
+  async function saveMotd(text: string, dismiss: MotdDismiss, tone: MotdTone): Promise<void> {
+    await motd.save(api, channel, me.user.id, text, dismiss, tone);
     await scrollDown();
   }
 
@@ -391,8 +411,13 @@
     }
   }
 
+  /** Text as sent: emoticons as emoji, if wanted. */
+  function typed(text: string): string {
+    return settings.current.emoticons ? emojify(text) : text;
+  }
+
   async function send(): Promise<void> {
-    const text = encodeMentions(draft.text.trim(), members);
+    const text = encodeMentions(typed(draft.text.trim()), members);
     if ((!text && draft.files.length === 0) || sending || draft.uploading) return;
     if (draft.files.some((p) => p.uploaded === null)) {
       error = t("file.removeFailed");
@@ -422,7 +447,7 @@
   async function saveEdit(): Promise<void> {
     const e = editing;
     if (!e) return;
-    const text = encodeMentions(e.text.trim(), members);
+    const text = encodeMentions(typed(e.text.trim()), members);
     const before = shown.find((s) => s.id === e.id);
     if (!text && !before?.files.length) return;
     // preview kept while the first link stays; no new one built
@@ -435,6 +460,20 @@
         api.editMessage(channel.id, e.id, await messageContent(ring, channel, me.user.id, text, preview, fileIds)),
       );
       editing = null;
+      await merge([edited]);
+    } catch (err) {
+      error = errorText(err);
+    }
+  }
+
+  /** Own message re-sealed without its preview: gone for everyone. */
+  async function dropPreview(m: Shown): Promise<void> {
+    const text = m.text;
+    if (text === null || m.author?.id !== me.user.id) return;
+    try {
+      const edited = await withNewestKey(api, channel.id, async () =>
+        api.editMessage(channel.id, m.id, await messageContent(ring, channel, me.user.id, text, null, m.fileIds)),
+      );
       await merge([edited]);
     } catch (err) {
       error = errorText(err);
@@ -638,6 +677,7 @@
         quote={m.quote ? quoted(m.quote) : null}
         {time}
         bot={m.author ? bots.has(m.author.id) : false}
+        userTitle={m.author ? titles.get(m.author.id) : undefined}
         {encrypted}
         {canSend}
         {canReact}
@@ -662,6 +702,7 @@
         }}
         onRemove={() => void remove(m.id)}
         onSaveEdit={() => void saveEdit()}
+        onDropPreview={() => void dropPreview(m)}
         onJump={jump}
         onOpenOriginal={openOriginal}
       />
@@ -675,8 +716,8 @@
       channelName={channel.name}
       initial={motd.value?.text ?? ""}
       exists={motd.value !== null}
-      initialAck={motd.value?.requireAck ?? false}
-      {encrypted}
+      initialDismiss={motd.value?.dismiss ?? "auto"}
+      initialTone={motd.value?.tone ?? "brass"}
       onSave={saveMotd}
       onClear={() => motd.clear(api, channel.id)}
       onClose={() => (motd.editing = false)}
@@ -700,13 +741,20 @@
         startForward(m);
       }}
       onEdit={(text: string) => (editing = { id: m.id, text })}
+      onDropPreview={() => void dropPreview(m)}
       onDelete={() => (deleteAsk = m)}
       onReact={(e: string) => void react(m, e)}
       onCopied={() => {
         say(t("text.copied"));
       }}
+      onSelectText={(text: string) => (selecting = text)}
       onClose={() => (sheetFor = null)}
     />
+  {/if}
+  {#if selecting !== null}
+    <BottomSheet title={t("text.selectText")} onClose={() => (selecting = null)}>
+      <p class="selectable">{selecting}</p>
+    </BottomSheet>
   {/if}
   {#if deleteAsk}
     {@const m = deleteAsk}
@@ -759,6 +807,17 @@
 </section>
 
 <style>
+  .selectable {
+    margin: 0 var(--space-3) var(--space-3);
+    font: var(--pv-ts-body) var(--pv-sans);
+    color: var(--fg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+
   .text {
     position: relative;
     flex: 1;

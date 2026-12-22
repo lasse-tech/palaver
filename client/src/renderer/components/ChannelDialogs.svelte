@@ -3,12 +3,13 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import type { Api, ChannelKind } from "../lib/api";
+  import type { Api, ChannelKind, Role } from "../lib/api";
   import type { ChannelDialog } from "../lib/dialogs";
   import { checkRequired, stillMissing } from "../lib/forms";
   import { errorText } from "../lib/messages";
   import { t } from "../lib/i18n.svelte";
   import Modal from "./Modal.svelte";
+  import VisibleFor from "./VisibleFor.svelte";
 
   interface Props {
     api: Api;
@@ -29,6 +30,18 @@
   let error = $state("");
   /** Required fields left empty (#13). */
   let missing = $state(false);
+  let roles = $state<Role[]>([]);
+  let restricted = $state(false);
+  let allowed = $state<number[]>([]);
+  const everyone = $derived(roles.find((r) => r.is_default));
+
+  $effect(() => {
+    if (dialog.kind !== "create") return;
+    void api
+      .roles()
+      .then((r) => (roles = r))
+      .catch(() => (roles = []));
+  });
 
   async function submit(e: SubmitEvent): Promise<void> {
     e.preventDefault();
@@ -37,8 +50,15 @@
     busy = true;
     error = "";
     try {
-      if (dialog.kind === "create") await api.createChannel(channelKind, name, position);
-      else await api.deleteChannel(dialog.channel.id);
+      if (dialog.kind === "create") {
+        const c = await api.createChannel(channelKind, name, position);
+        if (restricted && everyone) {
+          await api.setChannelOverrides(c.id, [
+            { role_id: everyone.id, allow: [], deny: ["view_channel"] },
+            ...allowed.map((id) => ({ role_id: id, allow: ["view_channel" as const], deny: [] })),
+          ]);
+        }
+      } else await api.deleteChannel(dialog.channel.id);
       await onDone();
       onClose();
     } catch (err) {
@@ -64,6 +84,17 @@
         <input bind:value={name} maxlength="64" required />
         <span class="hint">{t("channel.nameHint")}</span>
       </label>
+      {#if everyone}
+        <VisibleFor
+          {roles}
+          {restricted}
+          {allowed}
+          onChange={(r: boolean, ids: number[]) => {
+            restricted = r;
+            allowed = ids;
+          }}
+        />
+      {/if}
       {#if missing}<p class="error" role="alert">{t("form.required")}</p>{/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       {#snippet actions()}

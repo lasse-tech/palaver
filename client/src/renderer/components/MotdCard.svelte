@@ -25,10 +25,10 @@
   let { motd, meId, members, encrypted, canEdit, pending, onEdit, onAck, onHide }: Props = $props();
 </script>
 
-<div class="motd" role="note" aria-label={t("motd.title")}>
-  <div class="motd-head">
+<div class={["pv-motd", motd.tone !== "brass" && `pv-motd--${motd.tone}`]} role="note" aria-label={t("motd.title")}>
+  <div class="pv-motd__head">
     <span class="overline">{t("motd.title")}</span>
-    <span class="motd-meta">
+    <span class="pv-motd__meta">
       {t("motd.by", { name: motd.author?.display_name ?? t("text.deleted"), at: dateTime(new Date(motd.updatedAt)) })}
     </span>
     {#if encrypted && motd.signature !== "valid"}
@@ -36,7 +36,7 @@
         {t(signatureLabel[motd.signature])}
       </span>
     {/if}
-    <span class="motd-actions">
+    <span class="pv-motd__actions">
       {#if canEdit}
         <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={onEdit}>
           {t("motd.edit")}
@@ -53,7 +53,7 @@
         >
           {t("motd.ack")}
         </button>
-      {:else}
+      {:else if motd.dismiss !== "never"}
         <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={onHide}>
           {t("motd.hide")}
         </button>
@@ -61,7 +61,7 @@
     </span>
   </div>
   {#if motd.text !== null}
-    <div class="pv-msg__body">
+    <div class="pv-msg__body pv-motd__body">
       <MessageText blocks={parse(motd.text, members, meId).blocks} />
     </div>
   {:else}
@@ -70,43 +70,6 @@
 </div>
 
 <style>
-  /* highlighted card above the timeline */
-  .motd {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    max-height: 40%;
-    overflow: auto;
-    flex-shrink: 0;
-    padding: var(--space-3);
-    border: 1px solid var(--line);
-    border-left: 3px solid var(--brass);
-    border-radius: var(--pv-radius-md);
-    background: var(--brass-tint);
-  }
-
-  .motd-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
-  .motd-meta {
-    font: 400 var(--pv-ts-caption) var(--pv-sans);
-    color: var(--fg-muted);
-  }
-
-  .motd-actions {
-    display: flex;
-    gap: 2px;
-    margin-left: auto;
-  }
-
-  .pv-msg__body {
-    white-space: pre-wrap;
-  }
-
   .signature {
     margin-left: var(--space-1);
     font: 400 var(--pv-ts-caption) var(--pv-sans);

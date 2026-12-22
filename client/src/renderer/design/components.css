@@ -90,6 +90,8 @@
 .pv-badge--live { background: var(--live); color: var(--on-live); }
 .pv-badge--count { min-width: 20px; justify-content: center; border-radius: var(--radius-pill); letter-spacing: 0; background: var(--brass); color: var(--on-brass); }
 .pv-badge__dot { width: 6px; height: 6px; border-radius: var(--radius-pill); background: currentColor; }
+/* Title next to or under a name (given by an admin or a role's name): plain caption, cut with an ellipsis */
+.pv-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 var(--pv-ts-caption) var(--pv-sans); color: var(--fg-muted); }
 
 /* Avatar */
 .pv-avatar { position: relative; display: inline-flex; flex: none; }
@@ -116,6 +118,9 @@
 .pv-channel--active .pv-presence { border-color: var(--bg-400); }
 .pv-channel__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-channel__lock { color: var(--fg-muted); }
+/* Voice user limit (x/y); live once full */
+.pv-channel__limit { flex: none; font: 500 var(--pv-ts-caption) var(--pv-sans); color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.pv-channel__limit--full { color: var(--live); }
 .pv-channel-wrap { position: relative; }
 .pv-channel-wrap--unread::before { content: ""; position: absolute; left: -12px; top: 12px; width: 4px; height: 8px; border-radius: 0 4px 4px 0; background: var(--fg); }
 .pv-channel__people { list-style: none; margin: 2px 0 6px; padding: 0 0 0 30px; }
@@ -256,7 +261,8 @@
 /* Composer */
 .pv-composer { display: flex; align-items: flex-end; gap: var(--space-1); padding: 6px; border-radius: var(--pv-radius-md); background: var(--bg-300); border: 1px solid var(--line-strong); }
 .pv-composer:focus-within { border-color: var(--focus); }
-.pv-composer__input { flex: 1; min-height: 32px; max-height: 160px; resize: none; border: 0; background: transparent; color: var(--fg); font: 400 var(--pv-ts-body) var(--pv-sans); padding: 5px 4px; outline: none; }
+.pv-composer__input { flex: 1; min-height: 32px; max-height: 160px; resize: none; border: 0; background: transparent; color: var(--fg); font: 400 var(--pv-ts-body) var(--pv-sans); padding: 5px 4px; outline: none;
+  font-feature-settings: "calt" 0; } /* no contextual alternates: ":-" would jump up once ")" follows */
 .pv-composer__input::placeholder { color: var(--fg-subtle); }
 .pv-composer__send { color: var(--brass-text); }
 
@@ -1098,6 +1104,40 @@ input.pv-md__task { width: 16px; height: 16px; margin: 0 8px 0 2px; vertical-ali
   .pv-fmt .pv-iconbtn--sm[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--brass) 22%, var(--bg-300)); color: var(--brass-text); }
   .pv-fmt .pv-iconbtn--sm:disabled:hover { background: transparent; color: var(--fg-muted); }
 }
+
+/* Incoming 1:1 call: card at the top over everything; decline, answer, answer with video */
+.pv-ring { position: fixed; top: calc(var(--pv-inset-top) + var(--space-4)); left: 50%; transform: translateX(-50%); z-index: 130;
+  width: min(360px, calc(100vw - 24px)); display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
+  padding: var(--space-5) var(--space-4) var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--pv-radius-lg);
+  background: var(--bg-300); box-shadow: var(--shadow-pop); }
+.pv-ring--inline { position: relative; top: auto; left: auto; transform: none; z-index: auto; }
+.pv-ring__who { font: 600 var(--pv-ts-title) var(--pv-sans); color: var(--fg); text-align: center; overflow-wrap: anywhere; }
+.pv-ring__what { font: 400 var(--pv-ts-label) var(--pv-sans); color: var(--fg-muted); text-align: center; }
+.pv-ring__actions { display: flex; justify-content: center; gap: var(--space-5); margin-top: var(--space-3); }
+.pv-ring__action { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); font: 500 var(--pv-ts-caption) var(--pv-sans); color: var(--fg-muted); }
+.pv-ring__btn { width: 56px; height: 56px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius-pill);
+  background: var(--pulse); color: var(--on-pulse); cursor: pointer; }
+.pv-ring__btn--decline { background: var(--live); color: var(--on-live); }
+.pv-ring__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .pv-ring .pv-avatar__face { animation: pv-ring 1.6s ease-out infinite; }
+}
+@keyframes pv-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pulse) 55%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+/* Message of the day: banner above the timeline; tone brass (default), live, pulse or none */
+.pv-motd { display: flex; flex-direction: column; gap: var(--space-1); flex-shrink: 0; max-height: 40%; overflow: auto; padding: var(--space-3);
+  border: 1px solid var(--line); border-left: 3px solid var(--brass); border-radius: var(--pv-radius-md); background: var(--brass-tint); }
+.pv-motd--live { border-left-color: var(--live); background: color-mix(in srgb, var(--live) 13%, transparent); }
+.pv-motd--pulse { border-left-color: var(--pulse); background: color-mix(in srgb, var(--pulse) 13%, transparent); }
+.pv-motd--none { border-left-width: 1px; border-left-color: var(--line); background: transparent; }
+.pv-motd__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pv-motd__meta { font: 400 var(--pv-ts-caption) var(--pv-sans); color: var(--fg-muted); }
+.pv-motd__actions { display: flex; gap: 2px; margin-left: auto; }
+.pv-motd__body { white-space: pre-wrap; }
+/* Swatch of a tone, beside its choice in the editor */
+.pv-motd-swatch { flex: none; width: 14px; height: 14px; border: 1px solid var(--line-strong); border-radius: var(--pv-radius-sm); }
+.pv-motd-swatch--brass { border-left: 3px solid var(--brass); background: var(--brass-tint); }
+.pv-motd-swatch--live { border-left: 3px solid var(--live); background: color-mix(in srgb, var(--live) 13%, transparent); }
+.pv-motd-swatch--pulse { border-left: 3px solid var(--pulse); background: color-mix(in srgb, var(--pulse) 13%, transparent); }
 
 @media (prefers-reduced-motion: no-preference) {
   .pv-avatar__face, .pv-tile, .pv-btn, .pv-iconbtn, .pv-channel, .pv-seg__opt, .pv-tab, .pv-settings__item, .pv-row, .pv-splitter__grip, .pv-menu__item, .pv-member, .pv-reaction, .pv-linkpreview { transition: box-shadow .12s ease-out, outline-color .12s ease-out, background-color .12s ease-out, border-color .12s ease-out, color .12s ease-out; }

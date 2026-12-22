@@ -55,6 +55,9 @@ const (
 	EventMinutesUpdate = "minutes_update"
 	// EventMinutesAwareness: Author's cursor in minutes MinutesID; never stored.
 	EventMinutesAwareness = "minutes_awareness"
+	// EventCall: a 1:1 call in direct-message channel ChannelID started or
+	// stopped ringing (GET /api/calls).
+	EventCall = "call"
 )
 
 // Event is one change notice.

@@ -14,11 +14,14 @@ val appVersion: String = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
     ?.groupValues?.get(1)
     ?: error("no version in client/package.json")
 
-// versionCode = major * 1_000_000 + minor * 1_000 + patch; pre-release shares its release's code.
-val appVersionCode: Int = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(appVersion)
+// versionCode = (major * 1_000_000 + minor * 1_000 + patch) * 100 + N for -rc.N (1–98), + 99 for the release.
+val appVersionCode: Int = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)(?:-rc\\.(\\d+))?$").find(appVersion)
     ?.destructured
-    ?.let { (major, minor, patch) -> major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt() }
-    ?: error("client/package.json: version $appVersion is not major.minor.patch")
+    ?.let { (major, minor, patch, rc) ->
+        val step = if (rc.isEmpty()) 99 else rc.toInt().also { require(it in 1..98) { "rc.$it: 1–98 only" } }
+        (major.toInt() * 1_000_000 + minor.toInt() * 1_000 + patch.toInt()) * 100 + step
+    }
+    ?: error("client/package.json: version $appVersion is not major.minor.patch or major.minor.patch-rc.N")
 
 // APKs: de.iguild.palaver-<version>-release.apk / -debug.apk.
 base {

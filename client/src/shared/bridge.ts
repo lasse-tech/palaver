@@ -3,6 +3,10 @@
 
 // Types shared by the main process, the preload script and the renderer.
 
+/** Clipboard commands of the text context menu. */
+export const editCommands = ["cut", "copy", "paste", "selectAll"] as const;
+export type EditCommand = (typeof editCommands)[number];
+
 /** Stored login: server, session token, unlocked identity key (PKCS#8, base64). */
 export interface StoredSession {
   server: string;
@@ -95,6 +99,8 @@ export interface Settings {
   notify: NotifySetting;
   /** Build previews for sent links. */
   linkPreviews: boolean;
+  /** Text emoticons become emoji on sending (lib/emoticons.ts). */
+  emoticons: boolean;
   /** Show the current game to others (Bridge.currentGame). */
   shareGame: boolean;
   /** Own screen share. */
@@ -185,6 +191,7 @@ export const defaultSettings: Settings = {
   status: "auto",
   notify: "mentions",
   linkPreviews: true,
+  emoticons: true,
   shareGame: false,
   shareResolution: "1080p",
   shareFps: 30,
@@ -377,6 +384,8 @@ export interface Bridge {
   /** Desktop: system file picker in the last used folder; null if cancelled. */
   pickFiles?(filter: PickFilter, maxBytes: number): Promise<PickedFile[] | null>;
   copyText(text: string): Promise<void>;
+  /** Desktop: clipboard command on the focused element (context menu of text). */
+  editCommand?(command: EditCommand): Promise<void>;
   /** Host certificate seen this run, if any. */
   certificate(host: string): Promise<CertificateInfo | null>;
   /** OS preferred languages (BCP 47), most preferred first. */
@@ -535,6 +544,7 @@ export const Channel = {
   storeSound: "sound:store",
   playSound: "sound:play",
   copyText: "clipboard:write",
+  editCommand: "edit:command",
   certificate: "tls:certificate",
   loadSettings: "settings:load",
   saveSettings: "settings:save",

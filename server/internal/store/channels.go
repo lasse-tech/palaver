@@ -12,7 +12,7 @@ import (
 )
 
 // channelColumns selects a Channel, in the order of its fields.
-const channelColumns = `id, kind, name, position, landing, direct`
+const channelColumns = `id, kind, name, position, landing, direct, user_limit`
 
 // Channel is a text or voice channel.
 type Channel struct {
@@ -24,6 +24,8 @@ type Channel struct {
 	Landing bool `json:"landing"`
 	// Direct marks a direct-message channel of two members (OpenDirect).
 	Direct bool `json:"direct"`
+	// UserLimit: most participants a voice channel admits by joining; 0: none.
+	UserLimit int `json:"user_limit"`
 }
 
 // Channel kinds.
@@ -49,7 +51,7 @@ func (s *Store) Channels(ctx context.Context) ([]Channel, error) {
 func (s *Store) Channel(ctx context.Context, id int64) (Channel, error) {
 	var c Channel
 	err := s.pool.QueryRow(ctx, `SELECT `+channelColumns+` FROM channels WHERE id = $1`, id).
-		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct)
+		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Channel{}, ErrNotFound
 	}
@@ -65,21 +67,22 @@ func (s *Store) CreateChannel(ctx context.Context, kind, name string, position i
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO channels (kind, name, position) VALUES ($1, $2, $3)
 		RETURNING `+channelColumns, kind, name, position).
-		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct)
+		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit)
 	if err != nil {
 		return Channel{}, fmt.Errorf("insert channel: %w", err)
 	}
 	return c, nil
 }
 
-// UpdateChannel changes name and/or position; nil fields stay unchanged.
-func (s *Store) UpdateChannel(ctx context.Context, id int64, name *string, position *int) (Channel, error) {
+// UpdateChannel changes name, position and/or user limit; nil fields stay unchanged.
+func (s *Store) UpdateChannel(ctx context.Context, id int64, name *string, position, userLimit *int) (Channel, error) {
 	var c Channel
 	err := s.pool.QueryRow(ctx, `
-		UPDATE channels SET name = coalesce($2, name), position = coalesce($3, position)
+		UPDATE channels SET name = coalesce($2, name), position = coalesce($3, position),
+		                    user_limit = coalesce($4, user_limit)
 		WHERE id = $1 AND NOT direct
-		RETURNING `+channelColumns, id, name, position).
-		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct)
+		RETURNING `+channelColumns, id, name, position, userLimit).
+		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Channel{}, ErrNotFound
 	}
@@ -174,7 +177,7 @@ func (s *Store) DeleteChannel(ctx context.Context, id int64) error {
 func (s *Store) LandingChannel(ctx context.Context) (Channel, error) {
 	var c Channel
 	err := s.pool.QueryRow(ctx, `SELECT `+channelColumns+` FROM channels WHERE landing`).
-		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct)
+		Scan(&c.ID, &c.Kind, &c.Name, &c.Position, &c.Landing, &c.Direct, &c.UserLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Channel{}, ErrNotFound
 	}

@@ -23,9 +23,13 @@
     onReply: () => void;
     onForward: () => void;
     onEdit: (text: string) => void;
+    /** Own message: re-sealed without its preview. */
+    onDropPreview: () => void;
     onDelete: () => void;
     onReact: (emoji: string) => void;
     onCopied: () => void;
+    /** Opens the text for selecting part of it. */
+    onSelectText: (text: string) => void;
     onClose: () => void;
   }
 
@@ -41,9 +45,11 @@
     onReply,
     onForward,
     onEdit,
+    onDropPreview,
     onDelete,
     onReact,
     onCopied,
+    onSelectText,
     onClose,
   }: Props = $props();
 
@@ -61,8 +67,17 @@
           void window.palaver.copyText(plain(text, members, meId)).then(onCopied);
         },
       });
+      out.push({
+        label: t("text.selectText"),
+        icon: "text-cursor",
+        onSelect: () => {
+          onSelectText(plain(text, members, meId));
+        },
+      });
     }
-    if (m.preview) {
+    if (m.preview && own && text !== null) {
+      out.push({ label: t("text.previewRemove"), icon: "eye-off", onSelect: onDropPreview });
+    } else if (m.preview) {
       const off = previewHidden(server, m.id);
       out.push({
         label: t(off ? "text.previewShow" : "text.previewHide"),

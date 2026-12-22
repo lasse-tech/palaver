@@ -242,6 +242,8 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name     *string `json:"name"`
 		Position *int    `json:"position"`
+		// UserLimit: voice channels only, 0 to maxUserLimit; 0: none.
+		UserLimit *int `json:"user_limit"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -254,7 +256,11 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		}
 		req.Name = &name
 	}
-	c, err := s.store.UpdateChannel(r.Context(), target.ID, req.Name, req.Position)
+	if req.UserLimit != nil && (target.Kind != store.KindVoice || *req.UserLimit < 0 || *req.UserLimit > maxUserLimit) {
+		writeError(w, http.StatusBadRequest, "invalid_user_limit")
+		return
+	}
+	c, err := s.store.UpdateChannel(r.Context(), target.ID, req.Name, req.Position, req.UserLimit)
 	if errors.Is(err, store.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -270,12 +276,18 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 	if c.Position != target.Position {
 		opts = append(opts, detail("position", change(target.Position, c.Position)))
 	}
+	if c.UserLimit != target.UserLimit {
+		opts = append(opts, detail("user_limit", change(target.UserLimit, c.UserLimit)))
+	}
 	if len(opts) > 0 {
 		s.audit(r, auditChannelUpdated, append([]auditOpt{inChannel(c)}, opts...)...)
 	}
 	s.events.Publish(Event{Type: EventChannels}, s.seeing(c))
 	writeJSON(w, http.StatusOK, c)
 }
+
+// maxUserLimit caps a voice channel's user limit.
+const maxUserLimit = 99
 
 // maxReorder caps the IDs of one PUT /api/channels/order.
 const maxReorder = 1000

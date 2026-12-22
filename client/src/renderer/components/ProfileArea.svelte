@@ -11,6 +11,7 @@
   import { settings } from "../lib/settings.svelte";
   import AvatarCrop from "./ui/AvatarCrop.svelte";
   import AvatarPicker from "./ui/AvatarPicker.svelte";
+  import Checkbox from "./ui/Checkbox.svelte";
   import ClearInput from "./ui/ClearInput.svelte";
   import Field from "./ui/Field.svelte";
   import Notice from "./ui/Notice.svelte";
@@ -133,6 +134,19 @@
     }
   }
 
+  // Title given by an admin, else a role's name.
+  const ownTitle = $derived([user.title, user.role_title].find((x) => x !== undefined && x !== "") ?? "");
+  let titleError = $state("");
+
+  async function setHideTitle(hide: boolean): Promise<void> {
+    try {
+      onUserChanged(await api.setHideTitle(hide));
+      titleError = "";
+    } catch (err) {
+      titleError = errorText(err);
+    }
+  }
+
   let text = $state(untrack(() => user.status_text));
   let textSaved = $state(false);
   let textError = $state("");
@@ -214,6 +228,14 @@
       onCommit={(v: string) => void saveName(v)}
     />
   </Field>
+  {#if ownTitle}
+    <Checkbox
+      label={t("profile.showTitle", { title: ownTitle })}
+      checked={!user.hide_title}
+      onchange={(on: boolean) => void setHideTitle(!on)}
+    />
+    {#if titleError}<Notice tone="warning">{titleError}</Notice>{/if}
+  {/if}
 </SettingsSection>
 
 <SettingsSection title={t("profile.status")}>

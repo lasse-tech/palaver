@@ -40,6 +40,7 @@ const (
 	auditUserDeleted  = "user_deleted"
 	auditUserRoles    = "user_roles_changed"
 	auditBotStatusSet = "bot_status_set"
+	auditUserTitle    = "user_title_set"
 
 	auditRoleCreated = "role_created"
 	auditRoleUpdated = "role_updated"
@@ -104,7 +105,7 @@ var auditActions = []string{
 	auditRegistered, auditLogin, auditLoginFailed, auditLogout, auditDeviceLinked, auditPasswordChanged, auditPasswordFailed,
 	auditRecovered, auditRecoveryFailed, auditBackupKeysReplaced, auditSigningKeySet, auditAccountDeleted,
 	auditAvatarSet, auditAvatarRemoved,
-	auditUserApproved, auditUserRejected, auditUserBanned, auditUserUnbanned, auditUserDeleted, auditUserRoles, auditBotStatusSet,
+	auditUserApproved, auditUserRejected, auditUserBanned, auditUserUnbanned, auditUserDeleted, auditUserRoles, auditBotStatusSet, auditUserTitle,
 	auditRoleCreated, auditRoleUpdated, auditRoleDeleted,
 	auditServerRenamed, auditServerSubtitle, auditServerIconSet, auditServerIconRemoved, auditAFKChanged, auditHeaderChanged, auditInviteCreated, auditGuestInviteCreated, auditSoundSet,
 	auditSoundRemoved, auditDoganConsent, auditDoganListing, auditDoganShare,

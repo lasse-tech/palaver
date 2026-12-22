@@ -24,6 +24,12 @@ type member struct {
 	RoleIDs    []int64 `json:"role_ids"`
 	// Bot: bot account.
 	Bot bool `json:"bot"`
+	// Title: given by an admin, else the highest role shown as a title; empty: none.
+	Title string `json:"title,omitempty"`
+	// TitleFromRole: Title is a role's name, none given.
+	TitleFromRole bool `json:"title_from_role,omitempty"`
+	// TitleHidden: the member hides the title; shown only where it is edited.
+	TitleHidden bool `json:"title_hidden,omitempty"`
 	// Activity: game being played; empty: none.
 	Activity string `json:"activity,omitempty"`
 	// Voice: the member's voice channel; nil: none or not visible to the viewer.
@@ -58,6 +64,11 @@ func (s *Server) handleMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	roles, err := s.store.UserRoles(r.Context())
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	roleTitles, err := s.store.RoleTitles(r.Context())
 	if err != nil {
 		internalError(w, r, err)
 		return
@@ -107,6 +118,12 @@ func (s *Server) handleMembers(w http.ResponseWriter, r *http.Request) {
 			RoleIDs:       roles[u.ID],
 			Bot:           u.Bot,
 			Activity:      s.presence.activity(u.ID, viewer),
+			Title:         u.Title,
+			TitleHidden:   u.HideTitle,
+		}
+		if m.Title == "" {
+			m.Title = roleTitles[u.ID]
+			m.TitleFromRole = m.Title != ""
 		}
 		if seesUsernames || u.ID == viewer {
 			m.Username = u.Username

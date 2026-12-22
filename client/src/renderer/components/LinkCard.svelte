@@ -12,9 +12,11 @@
     onRemove?: () => void;
     /** Hide button beside the card (not compact). */
     onHide?: () => void;
+    /** Own message: the hide button removes the preview for everyone. */
+    own?: boolean;
   }
 
-  let { preview, compact = false, onRemove, onHide }: Props = $props();
+  let { preview, compact = false, onRemove, onHide, own = false }: Props = $props();
 
   // Wide images large below, others small beside.
   const wide = $derived(!compact && !!preview.image && preview.image.width / preview.image.height >= 1.3);
@@ -72,7 +74,7 @@
       {/if}
     </a>
     {#if onHide}
-      <IconButton icon="x" size="sm" label={t("text.previewHide")} class="pv-linkpreview__hide" onclick={onHide} />
+      <IconButton icon="x" size="sm" label={t(own ? "text.previewRemove" : "text.previewHide")} class="pv-linkpreview__hide" onclick={onHide} />
     {/if}
   </div>
 {/if}

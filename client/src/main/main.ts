@@ -29,6 +29,8 @@ import {
   type PickedFile,
   type PickFilter,
   defaultSettings,
+  type EditCommand,
+  editCommands,
   type ScreenSource,
   type Settings,
   type PttBinding,
@@ -533,6 +535,10 @@ void app.whenReady().then(async () => {
     if (external) await shell.openExternal(external);
   });
   handle(Channel.copyText, (_e, text: string) => clipboard.writeText(text));
+  handle(Channel.editCommand, (e, command: unknown) => {
+    if (!editCommands.includes(command as EditCommand)) throw new Error("unknown edit command");
+    e.sender[command as EditCommand]();
+  });
   handle(Channel.scrypt, (_e, password: string, salt: Uint8Array) => scrypt(password, salt));
   handle(Channel.saveTextFile, (_e, name: string, content: string) => saveTextFile(name, content));
   handle(Channel.saveFile, (_e, name: string, content: Uint8Array) => saveFile(name, content));

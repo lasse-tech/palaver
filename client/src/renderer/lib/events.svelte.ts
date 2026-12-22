@@ -19,6 +19,8 @@ export type ServerEvent =
   | { type: "error"; error: string }
   | { type: "voice_timeout"; channel_id?: number }
   | { type: "voice_move"; channel_id: number }
+  /** A 1:1 call in a direct-message channel started or stopped ringing. */
+  | { type: "call"; channel_id: number }
   /** Minutes started or ended in a voice channel. */
   | { type: "minutes"; channel_id: number; minutes_id: number }
   /** The minutes templates of a voice channel changed. */

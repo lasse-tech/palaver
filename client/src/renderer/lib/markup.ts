@@ -11,6 +11,8 @@ export interface Mentionable {
   display_name: string;
   /** Bot account. */
   bot?: boolean;
+  /** Title next to the name (components/ui/UserTitle). */
+  title?: string;
 }
 
 /** Stored mention: account ID. */

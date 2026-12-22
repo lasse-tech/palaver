@@ -3,7 +3,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
-  import { type Api, type Channel, type Member, type Role, statusTextMax } from "../lib/api";
+  import { type Api, type Channel, type Member, type Role, statusTextMax, titleMax } from "../lib/api";
   import { avatars } from "../lib/avatar.svelte";
   import { errorText } from "../lib/messages";
   import { t } from "../lib/i18n.svelte";
@@ -18,11 +18,13 @@
     isAdmin: boolean;
     /** May moderate in the member's voice channel. */
     canModerateVoice: boolean;
+    /** The own account: no ban, no removal, no voice moderation. */
+    self?: boolean;
     onChanged: () => Promise<void>;
     onClose: () => void;
   }
 
-  let { api, member: m, channels, isAdmin, canModerateVoice, onChanged, onClose }: Props = $props();
+  let { api, member: m, channels, isAdmin, canModerateVoice, self = false, onChanged, onClose }: Props = $props();
 
   let roles = $state<Role[]>([]);
   let roleIds = $state<number[]>([]);
@@ -33,6 +35,10 @@
   /** Bot status line draft. */
   let statusDraft = $state(untrack(() => m.status_text));
   let statusSaved = $state(false);
+  /** Title given by an admin, without a role's. */
+  const givenTitle = $derived(m.title_from_role ? "" : (m.title ?? ""));
+  let titleDraft = $state(untrack(() => (m.title_from_role ? "" : (m.title ?? ""))));
+  let titleSaved = $state(false);
 
   const voiceChannel = $derived(m.voice ? channels.find((c) => c.id === m.voice?.channel_id) : undefined);
 
@@ -98,6 +104,13 @@
       statusSaved = true;
     });
 
+  const saveTitle = (text: string): Promise<void> =>
+    run(async () => {
+      await api.setUserTitle(m.id, text);
+      titleDraft = text;
+      titleSaved = true;
+    });
+
   const ban = (): Promise<void> => run(() => api.banUser(m.id), true);
   const remove = (): Promise<void> => run(() => api.deleteUser(m.id), true);
 </script>
@@ -108,7 +121,7 @@
     {#if m.username}<span class="hint">@{m.username}</span>{/if}
   </div>
 
-  {#if m.voice && voiceChannel && canModerateVoice}
+  {#if m.voice && voiceChannel && canModerateVoice && !self}
     <section>
       <h3 class="overline">{t("member.voice", { channel: voiceChannel.name })}</h3>
       {#if m.voice.server_muted}<p class="hint">{t("member.mutedByMod")}</p>{/if}
@@ -158,6 +171,37 @@
   {/if}
 
   {#if isAdmin}
+    <form
+      class="section"
+      novalidate
+      onsubmit={(e) => {
+        e.preventDefault();
+        void saveTitle(titleDraft.trim());
+      }}
+    >
+      <label class="overline" for="member-title">{t("member.title")}</label>
+      <div class="row">
+        <input
+          id="member-title"
+          class="grow"
+          bind:value={titleDraft}
+          maxlength={titleMax}
+          placeholder={m.title_from_role ? m.title : undefined}
+          aria-describedby="member-title-hint"
+          oninput={() => (titleSaved = false)}
+        />
+        <button type="submit" class="pv-btn pv-btn--secondary pv-btn--sm" disabled={busy || titleDraft.trim() === givenTitle}>
+          {titleSaved ? t("profile.statusTextSaved") : t("profile.statusTextSave")}
+        </button>
+        {#if givenTitle}
+          <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" disabled={busy} onclick={() => void saveTitle("")}>
+            {t("profile.statusTextRemove")}
+          </button>
+        {/if}
+      </div>
+      <span class="hint" id="member-title-hint">{t("member.titleHint", { max: titleMax })}</span>
+    </form>
+
     <section>
       <h3 class="overline">{t("member.roles")}</h3>
       {#each roles as r (r.id)}
@@ -180,26 +224,28 @@
       </div>
     </section>
 
-    <section>
-      {#if confirm === "ban"}
-        <p class="question">{t("member.banConfirm", { name: m.display_name })}</p>
-        <div class="row">
-          <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={() => (confirm = null)}>{t("common.cancel")}</button>
-          <button type="button" class="pv-btn pv-btn--danger pv-btn--sm" disabled={busy} onclick={ban}>{t("member.banYes")}</button>
-        </div>
-      {:else if confirm === "remove"}
-        <p class="question">{t("member.removeConfirm", { name: m.display_name })}</p>
-        <div class="row">
-          <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={() => (confirm = null)}>{t("common.cancel")}</button>
-          <button type="button" class="pv-btn pv-btn--danger pv-btn--sm" disabled={busy} onclick={remove}>{t("member.removeYes")}</button>
-        </div>
-      {:else}
-        <div class="row">
-          <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm danger" onclick={() => (confirm = "ban")}>{t("member.ban")}</button>
-          <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm danger" onclick={() => (confirm = "remove")}>{t("member.remove")}</button>
-        </div>
-      {/if}
-    </section>
+    {#if !self}
+      <section>
+        {#if confirm === "ban"}
+          <p class="question">{t("member.banConfirm", { name: m.display_name })}</p>
+          <div class="row">
+            <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={() => (confirm = null)}>{t("common.cancel")}</button>
+            <button type="button" class="pv-btn pv-btn--danger pv-btn--sm" disabled={busy} onclick={ban}>{t("member.banYes")}</button>
+          </div>
+        {:else if confirm === "remove"}
+          <p class="question">{t("member.removeConfirm", { name: m.display_name })}</p>
+          <div class="row">
+            <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm" onclick={() => (confirm = null)}>{t("common.cancel")}</button>
+            <button type="button" class="pv-btn pv-btn--danger pv-btn--sm" disabled={busy} onclick={remove}>{t("member.removeYes")}</button>
+          </div>
+        {:else}
+          <div class="row">
+            <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm danger" onclick={() => (confirm = "ban")}>{t("member.ban")}</button>
+            <button type="button" class="pv-btn pv-btn--ghost pv-btn--sm danger" onclick={() => (confirm = "remove")}>{t("member.remove")}</button>
+          </div>
+        {/if}
+      </section>
+    {/if}
   {/if}
 
   {#if error}<p class="error" role="alert">{error}</p>{/if}

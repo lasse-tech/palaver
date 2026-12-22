@@ -32,6 +32,8 @@ type Role struct {
 	Position    int
 	// IsDefault: role of new members; not deletable.
 	IsDefault bool
+	// Title: the role's name shown next to its holders' names.
+	Title bool
 	// Members: number of admitted, unbanned holders.
 	Members int
 }
@@ -46,7 +48,7 @@ type Override struct {
 // Roles lists all roles, highest position first.
 func (s *Store) Roles(ctx context.Context) ([]Role, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT r.id, r.name, r.permissions, r.position, r.is_default,
+		SELECT r.id, r.name, r.permissions, r.position, r.is_default, r.title,
 		       (SELECT count(*) FROM user_roles ur JOIN users u ON u.id = ur.user_id
 		        WHERE ur.role_id = r.id AND u.approved_at IS NOT NULL AND u.banned_at IS NULL)
 		FROM roles r ORDER BY r.position DESC, r.id`)
@@ -57,7 +59,7 @@ func (s *Store) Roles(ctx context.Context) ([]Role, error) {
 	out := []Role{}
 	for rows.Next() {
 		var r Role
-		if err := rows.Scan(&r.ID, &r.Name, &r.Permissions, &r.Position, &r.IsDefault, &r.Members); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Permissions, &r.Position, &r.IsDefault, &r.Title, &r.Members); err != nil {
 			return nil, fmt.Errorf("scan role: %w", err)
 		}
 		out = append(out, r)
@@ -82,11 +84,11 @@ func (s *Store) DefaultRoleID(ctx context.Context) (int64, error) {
 }
 
 // CreateRole adds a role.
-func (s *Store) CreateRole(ctx context.Context, name string, permissions perm.Set, position int) (Role, error) {
-	r := Role{Name: name, Permissions: permissions, Position: position}
+func (s *Store) CreateRole(ctx context.Context, name string, permissions perm.Set, position int, title bool) (Role, error) {
+	r := Role{Name: name, Permissions: permissions, Position: position, Title: title}
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO roles (name, permissions, position) VALUES ($1, $2, $3) RETURNING id`,
-		name, permissions, position).Scan(&r.ID)
+		INSERT INTO roles (name, permissions, position, title) VALUES ($1, $2, $3, $4) RETURNING id`,
+		name, permissions, position, title).Scan(&r.ID)
 	if isPgError(err, uniqueViolation) {
 		return Role{}, ErrRoleNameTaken
 	}
@@ -96,17 +98,17 @@ func (s *Store) CreateRole(ctx context.Context, name string, permissions perm.Se
 	return r, nil
 }
 
-// UpdateRole changes a role's name, permissions or position (nil: keep).
+// UpdateRole changes a role's name, permissions, position or title flag (nil: keep).
 // ErrLastAdmin if no admin would be left.
-func (s *Store) UpdateRole(ctx context.Context, id int64, name *string, permissions *perm.Set, position *int) error {
+func (s *Store) UpdateRole(ctx context.Context, id int64, name *string, permissions *perm.Set, position *int, title *bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockAdmins(ctx, tx); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `
 			UPDATE roles SET name = coalesce($2, name), permissions = coalesce($3, permissions),
-			                 position = coalesce($4, position)
-			WHERE id = $1`, id, name, permissions, position)
+			                 position = coalesce($4, position), title = coalesce($5, title)
+			WHERE id = $1`, id, name, permissions, position, title)
 		if isPgError(err, uniqueViolation) {
 			return ErrRoleNameTaken
 		}
@@ -222,6 +224,31 @@ func (s *Store) UserRoles(ctx context.Context) (map[int64][]int64, error) {
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list user roles: %w", err)
+	}
+	return out, nil
+}
+
+// RoleTitles maps each account to the name of its highest role shown as a title.
+func (s *Store) RoleTitles(ctx context.Context) (map[int64]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT DISTINCT ON (ur.user_id) ur.user_id, r.name
+		FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		WHERE r.title ORDER BY ur.user_id, r.position DESC, r.id`)
+	if err != nil {
+		return nil, fmt.Errorf("list role titles: %w", err)
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var u int64
+		var name string
+		if err := rows.Scan(&u, &name); err != nil {
+			return nil, fmt.Errorf("scan role title: %w", err)
+		}
+		out[u] = name
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list role titles: %w", err)
 	}
 	return out, nil
 }

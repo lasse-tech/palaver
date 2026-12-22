@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 export type Shape =
-  | ["path", { d: string }]
+  | ["path", { d: string; transform?: string }]
   | ["rect", { x: number; y: number; width: number; height: number; rx: number }]
   | ["circle", { cx: number; cy: number; r: number }];
 
@@ -59,6 +59,16 @@ export const icons = {
       "path",
       {
         d: "M3 13.5c5-4.7 13-4.7 18 0l-2 2.6a1 1 0 0 1-1.3.2l-2.4-1.5a1 1 0 0 1-.5-.9V12a11 11 0 0 0-5.6 0v1.9a1 1 0 0 1-.5.9l-2.4 1.5a1 1 0 0 1-1.3-.2z",
+      },
+    ],
+  ],
+  // phone-off's handset, lifted
+  phone: [
+    [
+      "path",
+      {
+        d: "M3 13.5c5-4.7 13-4.7 18 0l-2 2.6a1 1 0 0 1-1.3.2l-2.4-1.5a1 1 0 0 1-.5-.9V12a11 11 0 0 0-5.6 0v1.9a1 1 0 0 1-.5.9l-2.4 1.5a1 1 0 0 1-1.3-.2z",
+        transform: "rotate(-135 12 12) translate(0 -1.5)",
       },
     ],
   ],
@@ -127,6 +137,11 @@ export const icons = {
   copy: [
     ["rect", { x: 8.5, y: 8.5, width: 12, height: 12, rx: 2 }],
     ["path", { d: "M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3" }],
+  ],
+  "text-cursor": [
+    ["path", { d: "M17 21h-1a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h1" }],
+    ["path", { d: "M7 21h1a4 4 0 0 0 4-4" }],
+    ["path", { d: "M7 3h1a4 4 0 0 1 4 4" }],
   ],
   pencil: [
     ["path", { d: "M4 20h4.5L19 9.5a3 3 0 0 0-4.5-4.5L4 15.5z" }],

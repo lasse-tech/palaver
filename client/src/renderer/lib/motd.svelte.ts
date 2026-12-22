@@ -3,7 +3,7 @@
 
 // A text channel's message of the day: loaded, shown, confirmed, edited.
 
-import type { Api, Channel, MessageAuthor } from "./api";
+import type { Api, Channel, MessageAuthor, MotdDismiss, MotdTone } from "./api";
 import { openMotd } from "./content";
 import type { SignatureState } from "./e2ee";
 import { keyringOf } from "./keyring.svelte";
@@ -16,7 +16,8 @@ export interface MotdView {
   author: MessageAuthor | null;
   /** ISO time. */
   updatedAt: string;
-  requireAck: boolean;
+  dismiss: MotdDismiss;
+  tone: MotdTone;
 }
 
 export class Motd {
@@ -30,7 +31,7 @@ export class Motd {
   shown = $state(false);
   editing = $state(false);
   /** Shown one waits for the member's confirmation. */
-  readonly pending = $derived(this.value !== null && this.value.requireAck && this.value.rev > this.#seen);
+  readonly pending = $derived(this.value !== null && this.value.dismiss === "ack" && this.value.rev > this.#seen);
 
   /** Switches to a channel; a different one starts without a message shown. */
   follow(id: number): void {
@@ -64,12 +65,12 @@ export class Motd {
       signature: opened?.signature ?? "unsigned",
       author: m.author,
       updatedAt: m.updated_at,
-      requireAck: m.require_ack === true,
+      dismiss: m.dismiss ?? (m.require_ack === true ? "ack" : "auto"),
+      tone: m.tone ?? "brass",
     };
-    if (m.rev > Math.max(seenRev, this.#seen)) {
-      this.shown = true;
-      if (!m.require_ack) this.markSeen(api, id, m.rev);
-    }
+    const unseen = m.rev > Math.max(seenRev, this.#seen);
+    if (unseen || this.value.dismiss === "never") this.shown = true;
+    if (unseen && this.value.dismiss !== "ack") this.markSeen(api, id, m.rev);
   }
 
   markSeen(api: Api, id: number, rev: number): void {
@@ -79,9 +80,9 @@ export class Motd {
     });
   }
 
-  async save(api: Api, channel: Channel, meId: number, text: string, requireAck: boolean): Promise<void> {
+  async save(api: Api, channel: Channel, meId: number, text: string, dismiss: MotdDismiss, tone: MotdTone): Promise<void> {
     const m = await withNewestKey(api, channel.id, async () =>
-      api.setMotd(channel.id, await motdContent(keyringOf(api), channel, meId, text), requireAck),
+      api.setMotd(channel.id, await motdContent(keyringOf(api), channel, meId, text), dismiss, tone),
     );
     this.#seen = m.rev;
     this.value = {
@@ -90,7 +91,8 @@ export class Motd {
       signature: channel.landing ? "unsigned" : "valid",
       author: m.author,
       updatedAt: m.updated_at,
-      requireAck,
+      dismiss,
+      tone,
     };
     this.shown = true;
   }

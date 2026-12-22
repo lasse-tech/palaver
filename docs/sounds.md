@@ -71,6 +71,8 @@ even with `-map_metadata -1` and `-fflags +bitexact`. What works (#43):
 | `reconnected.opus` | it is back |
 | `server-connected.opus` | Palaver connects to the server (at the start, and again after a loss) |
 | `server-disconnected.opus` | the connection to the server is lost |
+| `call-ring.opus` | a 1:1 call rings for you; repeats until answered, declined or 30 s are over |
+| `call-dial.opus` | your 1:1 call rings at the other end (ringback); repeats likewise |
 | `terminated.opus` | the desktop app quits, or you sign out on the web and on Android (it waits for the sound, at most 4.5 s; a call is left only after it, as closing the microphone can switch the output and cut the sound off) |
 
 An event without an uploaded sound stays silent. Each user can turn sounds

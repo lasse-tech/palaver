@@ -58,20 +58,30 @@ type User struct {
 	StatusTextExpiresAt *time.Time `json:"status_text_expires_at"`
 	// Bot: created via bot invite.
 	Bot bool `json:"bot"`
+	// Title: given by an admin, shown next to the name; empty: none.
+	Title string `json:"title"`
+	// RoleTitle: name of the highest role shown as a title; empty: none.
+	RoleTitle string `json:"role_title"`
+	// HideTitle: the account hides its title.
+	HideTitle bool `json:"hide_title"`
 }
 
 // fields are the scan targets matching userColumns.
 func (u *User) fields() []any {
-	return []any{&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.AvatarVersion, &u.Pending, &u.LastChannelID, &u.Banned, &u.StatusText, &u.StatusTextExpiresAt, &u.Bot}
+	return []any{&u.ID, &u.Username, &u.DisplayName, &u.CreatedAt, &u.AvatarVersion, &u.Pending, &u.LastChannelID, &u.Banned, &u.StatusText, &u.StatusTextExpiresAt, &u.Bot, &u.Title, &u.RoleTitle, &u.HideTitle}
 }
 
 // avatarVersion is the SQL expression for User.AvatarVersion of users row u.
 const avatarVersion = `(SELECT (extract(epoch FROM a.updated_at) * 1000)::bigint
 		FROM avatars a WHERE a.user_id = u.id)`
 
+// roleTitle is the SQL expression for User.RoleTitle of users row u.
+const roleTitle = `coalesce((SELECT r.name FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		WHERE ur.user_id = u.id AND r.title ORDER BY r.position DESC, r.id LIMIT 1), '')`
+
 // userColumns selects a User from users row u, in the order of User.fields.
 const userColumns = `u.id, u.username, u.display_name, u.created_at, ` + avatarVersion + `,
-		u.approved_at IS NULL, u.last_channel_id, u.banned_at IS NOT NULL, u.status_text, u.status_text_expires_at, u.bot`
+		u.approved_at IS NULL, u.last_channel_id, u.banned_at IS NOT NULL, u.status_text, u.status_text_expires_at, u.bot, u.title, ` + roleTitle + `, u.hide_title`
 
 // querier is a pool or a transaction.
 type querier interface {

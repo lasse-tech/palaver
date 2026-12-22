@@ -3,6 +3,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
 
+  import type { MotdDismiss, MotdTone } from "../lib/api";
   import { t } from "../lib/i18n.svelte";
   import { errorText } from "../lib/messages";
   import Modal from "./Modal.svelte";
@@ -12,22 +13,34 @@
     /** Current text; empty if none or unreadable. */
     initial: string;
     exists: boolean;
-    /** Current message awaits the member's confirmation. */
-    initialAck: boolean;
-    encrypted: boolean;
-    onSave: (text: string, requireAck: boolean) => Promise<void>;
+    initialDismiss: MotdDismiss;
+    initialTone: MotdTone;
+    onSave: (text: string, dismiss: MotdDismiss, tone: MotdTone) => Promise<void>;
     onClear: () => Promise<void>;
     onClose: () => void;
   }
 
-  let { channelName, initial, exists, initialAck, encrypted, onSave, onClear, onClose }: Props = $props();
+  let { channelName, initial, exists, initialDismiss, initialTone, onSave, onClear, onClose }: Props = $props();
+
+  const dismissals: { id: MotdDismiss; label: "motd.dismissAuto" | "motd.dismissAck" | "motd.dismissNever" }[] = [
+    { id: "auto", label: "motd.dismissAuto" },
+    { id: "ack", label: "motd.dismissAck" },
+    { id: "never", label: "motd.dismissNever" },
+  ];
+  const tones: { id: MotdTone; label: "motd.toneBrass" | "motd.toneLive" | "motd.tonePulse" | "motd.toneNone" }[] = [
+    { id: "brass", label: "motd.toneBrass" },
+    { id: "live", label: "motd.toneLive" },
+    { id: "pulse", label: "motd.tonePulse" },
+    { id: "none", label: "motd.toneNone" },
+  ];
 
   /** Server limit (server/internal/api/motd.go). */
   const maxLength = 2000;
 
   // Draft, seeded from the current text.
   let text = $state(untrack(() => initial));
-  let requireAck = $state(untrack(() => initialAck));
+  let dismiss = $state(untrack(() => initialDismiss));
+  let tone = $state(untrack(() => initialTone));
   let busy = $state(false);
   let error = $state("");
 
@@ -46,7 +59,6 @@
 </script>
 
 <Modal title={t("motd.editTitle", { channel: channelName })} {onClose}>
-  <p class="lead">{t(encrypted ? "motd.leadEncrypted" : "motd.leadPlain")}</p>
   <label class="field">
     <span class="sr-only">{t("motd.title")}</span>
     <textarea rows="6" maxlength={maxLength} bind:value={text} data-autofocus></textarea>
@@ -54,14 +66,22 @@
   <span class="hint">{t("motd.hint", { max: maxLength })}</span>
   <fieldset class="choice">
     <legend>{t("motd.dismissTitle")}</legend>
-    <label>
-      <input type="radio" name="motd-dismiss" value={false} bind:group={requireAck} />
-      <span>{t("motd.dismissAuto")}</span>
-    </label>
-    <label>
-      <input type="radio" name="motd-dismiss" value={true} bind:group={requireAck} />
-      <span>{t("motd.dismissAck")}</span>
-    </label>
+    {#each dismissals as d (d.id)}
+      <label>
+        <input type="radio" name="motd-dismiss" value={d.id} bind:group={dismiss} />
+        <span>{t(d.label)}</span>
+      </label>
+    {/each}
+  </fieldset>
+  <fieldset class="choice">
+    <legend>{t("motd.toneTitle")}</legend>
+    {#each tones as c (c.id)}
+      <label>
+        <input type="radio" name="motd-tone" value={c.id} bind:group={tone} />
+        <span class={["pv-motd-swatch", `pv-motd-swatch--${c.id}`]} aria-hidden="true"></span>
+        <span>{t(c.label)}</span>
+      </label>
+    {/each}
   </fieldset>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#snippet actions()}
@@ -75,7 +95,7 @@
       type="button"
       class="pv-btn pv-btn--primary"
       disabled={busy || !text.trim()}
-      onclick={() => void run(() => onSave(text.trim(), requireAck))}
+      onclick={() => void run(() => onSave(text.trim(), dismiss, tone))}
     >
       {t("motd.save")}
     </button>
@@ -83,12 +103,6 @@
 </Modal>
 
 <style>
-  .lead {
-    margin: 0;
-    font: 400 var(--pv-ts-label) var(--pv-sans);
-    color: var(--fg-muted);
-  }
-
   .field {
     display: flex;
     flex-direction: column;
@@ -126,7 +140,7 @@
 
   .choice label {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: var(--space-2);
     font: 400 var(--pv-ts-control) var(--pv-sans);
     cursor: pointer;
@@ -134,7 +148,8 @@
 
   .choice input {
     width: auto;
-    margin-top: 3px;
+    margin: 0;
+    flex: none;
   }
 
   .remove {

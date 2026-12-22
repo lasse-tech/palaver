@@ -28,6 +28,7 @@ var Events = []string{
 	"mute", "unmute", "deafen", "undeafen", "ptt-on", "ptt-off",
 	"share-start", "share-stop", "share-leave", "stream-start", "stream-stop", "message", "mention",
 	"disconnected", "reconnected", "server-connected", "server-disconnected", "terminated",
+	"call-ring", "call-dial",
 }
 
 // Known reports whether event can have a sound.

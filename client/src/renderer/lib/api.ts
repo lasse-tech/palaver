@@ -14,6 +14,7 @@ import type {
   Attachment,
   ChannelKind,
   Channel,
+  DirectCall,
   Motd,
   MinutesInfo,
   MinutesTemplateStored,
@@ -43,6 +44,8 @@ import type {
   ServerLog,
   AuditPage,
   AuditQuery,
+  MotdDismiss,
+  MotdTone,
 } from "./api-types";
 
 export * from "./api-types";
@@ -428,8 +431,13 @@ export class Api {
   }
 
   /** Sets the message of the day (admins); the same content shapes as a message. */
-  setMotd(channel: number, motd: MessageContent, requireAck: boolean): Promise<Motd> {
-    return this.request("PUT", `/channels/${String(channel)}/motd`, { ...motd, require_ack: requireAck });
+  setMotd(channel: number, motd: MessageContent, dismiss: MotdDismiss, tone: MotdTone): Promise<Motd> {
+    return this.request("PUT", `/channels/${String(channel)}/motd`, {
+      ...motd,
+      require_ack: dismiss !== "auto",
+      dismiss,
+      tone,
+    });
   }
 
   clearMotd(channel: number): Promise<void> {
@@ -580,6 +588,11 @@ export class Api {
     return trusted(this.server, await this.request<Channel>("PATCH", `/channels/${String(channel)}`, { name }));
   }
 
+  /** Voice channel user limit; 0: none. */
+  async setUserLimit(channel: number, limit: number): Promise<Channel> {
+    return trusted(this.server, await this.request<Channel>("PATCH", `/channels/${String(channel)}`, { user_limit: limit }));
+  }
+
   /** Puts the visible channels of one kind in this order; hidden ones keep their places. */
   reorderChannels(kind: ChannelKind, ids: number[]): Promise<void> {
     return this.request("PUT", "/channels/order", { kind, ids });
@@ -684,7 +697,10 @@ export class Api {
     return this.request("POST", "/roles", { name, permissions, position });
   }
 
-  updateRole(id: number, changes: { name?: string; permissions?: Permission[]; position?: number }): Promise<void> {
+  updateRole(
+    id: number,
+    changes: { name?: string; permissions?: Permission[]; position?: number; title?: boolean },
+  ): Promise<void> {
     return this.request("PATCH", `/roles/${String(id)}`, changes);
   }
 
@@ -695,6 +711,10 @@ export class Api {
   /** A bot's status line, set by an admin; "" clears it. */
   setBotStatusText(user: number, statusText: string): Promise<User> {
     return this.request("PUT", `/users/${String(user)}/status-text`, { status_text: statusText });
+  }
+
+  setUserTitle(user: number, title: string): Promise<User> {
+    return this.request("PUT", `/users/${String(user)}/title`, { title });
   }
 
   setUserRoles(user: number, roleIds: number[]): Promise<void> {
@@ -755,6 +775,31 @@ export class Api {
   /** Sets the own status line; "" clears it. expiresAt: when it clears itself (null: it stays). */
   setStatusText(text: string, expiresAt: Date | null = null): Promise<User> {
     return this.request("PUT", "/me/status-text", { status_text: text, expires_at: expiresAt?.toISOString() ?? null });
+  }
+
+  /** Ringing 1:1 calls of the own account, incoming and outgoing; servers without calls: none. */
+  async directCalls(): Promise<DirectCall[]> {
+    try {
+      return await this.request<DirectCall[]>("GET", "/calls");
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 404 || err.code === "bad_response")) return [];
+      throw err;
+    }
+  }
+
+  /** Rings the peer of a direct-message channel. */
+  ring(channel: number, video: boolean): Promise<void> {
+    return this.request("POST", `/channels/${String(channel)}/ring`, { video });
+  }
+
+  /** Stops the ringing: hang up before an answer, or decline. */
+  stopRing(channel: number): Promise<void> {
+    return this.request("DELETE", `/channels/${String(channel)}/ring`);
+  }
+
+  /** Hides or shows the own title; returns the updated user. */
+  async setHideTitle(hide: boolean): Promise<User> {
+    return withStatusText<User>(await this.request<WithoutStatusText<User>>("PUT", "/me/hide-title", { hide }));
   }
 
   /** Renames the own account (1–32 characters, unique); returns the updated user. */

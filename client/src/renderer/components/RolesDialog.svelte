@@ -25,6 +25,7 @@
   // The editor's copy of the selected role.
   let name = $state("");
   let perms = $state<Permission[]>([]);
+  let asTitle = $state(false);
   let confirmDelete = $state(false);
   let busy = $state(false);
   let error = $state("");
@@ -44,6 +45,7 @@
     roleId = r.id;
     name = r.name;
     perms = [...r.permissions];
+    asTitle = r.title ?? false;
     confirmDelete = false;
     saved = false;
   }
@@ -78,7 +80,7 @@
   const save = (): Promise<void> =>
     run(async () => {
       if (!role) return;
-      await api.updateRole(role.id, { name, permissions: perms });
+      await api.updateRole(role.id, { name, permissions: perms, title: asTitle });
       await load(role.id);
       await onChanged();
       saved = true;
@@ -152,6 +154,10 @@
           {t("roles.name")}
           <input bind:value={name} maxlength="32" required />
           <span class="hint">{t("roles.nameHint")}</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" bind:checked={asTitle} />
+          <span>{t("roles.asTitle")}</span>
         </label>
         <p class="hint">
           {t("roles.members", { n: role.members })}

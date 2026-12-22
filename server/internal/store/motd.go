@@ -22,9 +22,19 @@ type Motd struct {
 	KeyVersion *int           `json:"key_version,omitempty"`
 	Text       *string        `json:"text,omitempty"`
 	Body       []byte         `json:"body,omitempty"`
-	// RequireAck: shown until confirmed; otherwise seen once shown.
+	// RequireAck: shown until confirmed; otherwise seen once shown. Older clients; Dismiss is exact.
 	RequireAck bool `json:"require_ack"`
+	// Dismiss: auto (seen once shown), ack (until confirmed), never (always shown).
+	Dismiss string `json:"dismiss"`
+	// Tone: banner colour brass, live, pulse, or none (plain).
+	Tone string `json:"tone"`
 }
+
+// Dismiss modes and banner tones of a message of the day.
+var (
+	MotdDismiss = []string{"auto", "ack", "never"}
+	MotdTones   = []string{"brass", "live", "pulse", "none"}
+)
 
 // MotdState is, per channel, the current revision of its message of the
 // day and the newest one a user has seen (0: none).
@@ -66,10 +76,10 @@ func (s *Store) ChannelMotd(ctx context.Context, channelID int64) (Motd, error) 
 	var avatar *int64
 	var body []byte
 	err := s.pool.QueryRow(ctx, `
-		SELECT m.rev, u.id, u.display_name, `+avatarVersion+`, m.updated_at, m.key_version, m.body, m.require_ack
+		SELECT m.rev, u.id, u.display_name, `+avatarVersion+`, m.updated_at, m.key_version, m.body, m.require_ack, m.dismiss, m.tone
 		FROM channel_motd m LEFT JOIN users u ON u.id = m.author_id
 		WHERE m.channel_id = $1`, channelID).
-		Scan(&m.Rev, &authorID, &name, &avatar, &m.UpdatedAt, &m.KeyVersion, &body, &m.RequireAck)
+		Scan(&m.Rev, &authorID, &name, &avatar, &m.UpdatedAt, &m.KeyVersion, &body, &m.RequireAck, &m.Dismiss, &m.Tone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Motd{}, ErrNotFound
 	}
@@ -86,7 +96,7 @@ func (s *Store) ChannelMotd(ctx context.Context, channelID int64) (Motd, error) 
 // SetMotd stores a new revision of a channel's message of the day, marked
 // seen for the author.
 func (s *Store) SetMotd(ctx context.Context, channelID, authorID int64, keyVersion *int, body []byte,
-	requireAck bool,
+	dismiss, tone string,
 ) (Motd, error) {
 	if err := s.checkKeyVersion(ctx, channelID, keyVersion); err != nil {
 		return Motd{}, err
@@ -94,11 +104,12 @@ func (s *Store) SetMotd(ctx context.Context, channelID, authorID int64, keyVersi
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var rev int64
 		if err := tx.QueryRow(ctx, `
-			INSERT INTO channel_motd (channel_id, author_id, key_version, body, require_ack) VALUES ($1, $2, $3, $4, $5)
+			INSERT INTO channel_motd (channel_id, author_id, key_version, body, require_ack, dismiss, tone)
+			VALUES ($1, $2, $3, $4, $5 <> 'auto', $5, $6)
 			ON CONFLICT (channel_id) DO UPDATE SET rev = nextval('motd_rev'), author_id = excluded.author_id,
 				key_version = excluded.key_version, body = excluded.body, require_ack = excluded.require_ack,
-				updated_at = now()
-			RETURNING rev`, channelID, authorID, keyVersion, body, requireAck).Scan(&rev); err != nil {
+				dismiss = excluded.dismiss, tone = excluded.tone, updated_at = now()
+			RETURNING rev`, channelID, authorID, keyVersion, body, dismiss, tone).Scan(&rev); err != nil {
 			return fmt.Errorf("store motd: %w", err)
 		}
 		return markMotdSeen(ctx, tx, authorID, channelID, rev)
