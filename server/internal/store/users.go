@@ -267,6 +267,27 @@ func (s *Store) ClearExpiredStatusTexts(ctx context.Context) (bool, error) {
 	return changed, nil
 }
 
+// DisplayNames lists the display names of all other accounts and of current guests.
+func (s *Store) DisplayNames(ctx context.Context, except int64) ([]string, error) {
+	return displayNames(ctx, s.pool, except)
+}
+
+func displayNames(ctx context.Context, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}, except int64) ([]string, error) {
+	rows, err := q.Query(ctx, `
+		SELECT display_name FROM users WHERE id <> $1
+		UNION ALL SELECT display_name FROM guest_sessions WHERE expires_at > now()`, except)
+	if err != nil {
+		return nil, fmt.Errorf("list display names: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("list display names: %w", err)
+	}
+	return names, nil
+}
+
 // SetDisplayName renames an account; ErrDisplayNameTaken if another account
 // has the name, case ignored.
 func (s *Store) SetDisplayName(ctx context.Context, userID int64, name string) (User, error) {

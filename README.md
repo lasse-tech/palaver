@@ -161,7 +161,7 @@ the safer choice, since the web page comes from the server on every load
 
 To run a Palaver server for your group, follow [INSTALL.md](INSTALL.md) (updates: [UPDATE.md](UPDATE.md)):
 step by step on Debian 13 or a derivative (Ubuntu, Linux Mint …), with the
-package `palaver-server` from the apt repository `https://palaver.social/apt/`.
+packages `palaver-server` and `palaver-livekit` from the apt repository `https://palaver.social/apt/`.
 There is no installer script. `palaverd -env /opt/palaver/etc/palaverd.env doctor`
 (as the user `palaver`) checks an installation.
 
@@ -194,15 +194,22 @@ rate limits (default: localhost, where nginx connects from).
 is kept (default 14; [docs/audit.md](docs/audit.md)).
 `PALAVER_PENDING_DAYS` deletes accounts that no admin has let in this many days
 after sign-up, checked hourly (default: never).
+`PALAVER_ATTACHMENTS_MEMBER_MB` (default 1024) and `PALAVER_ATTACHMENTS_SERVER_MB`
+(default 10240) cap the stored files in MiB; `doctor` shows how much is used.
 
 ## API (first iteration)
+
+Writes are limited per account, answered with `too_many_requests` (429) and
+`Retry-After`: messages sent or edited 30, then one every 3 s; reactions 60,
+then one per second; calls started 5, display name 5 and status line 5, then
+one per minute each.
 
 All requests and responses are JSON. Authenticated endpoints take
 `Authorization: Bearer <token>`. Errors look like `{"error": "<code>"}`.
 
 The sign-in endpoints (`/api/register`, `/api/login`, `/api/login/params`,
 `/api/recovery/params`, `/api/recovery`) are rate limited: 30 requests at
-once per IP address (IPv6: per /64), then 20 a minute; 10 failed logins or
+once per IP address (IPv6: per /64, and four times as much per /48), then 20 a minute; 10 failed logins or
 backup keys per username and IP address, then one a minute (checks of the
 current password while signed in count per session, so strangers cannot lock
 anyone out); at most 4 password hashes at the same time. Over a limit the answer is `429 too_many_requests` with
@@ -212,7 +219,7 @@ anyone out); at most 4 password hashes at the same time. Over a limit the answer
 |---|---|---|---|
 | GET | `/api/events` | session token as first message | server push over WebSocket, see below |
 | GET | `/api/registration` | — | `open` (sign-up without invite allowed), `landing` (landing channel name), `privacy_url` (privacy policy to accept; absent: none), `imprint_url` (legal notice; absent: none) |
-| POST | `/api/register` | invite code, or none if open | create an account: `privacy_accepted` (required true if the server has a `privacy_url`: `privacy_not_accepted`), `invite`, `username`, `password` (the client-derived login secret), `display_name` (required, unique ignoring case: `display_name_taken`), and the key material `salt`, `public_key`, `wrapped_private_key`, five `recovery` entries (see [docs/e2ee.md](docs/e2ee.md)); without invite the user is `pending`, and at most 50 accounts wait at a time (`too_many_pending`). Display names take no control or format characters (zero width, bidi) and are unique among members and guests |
+| POST | `/api/register` | invite code, or none if open | create an account: `privacy_accepted` (required true if the server has a `privacy_url`: `privacy_not_accepted`), `invite`, `username`, `password` (the client-derived login secret), `display_name` (required, unique ignoring case: `display_name_taken`), and the key material `salt`, `public_key`, `wrapped_private_key`, five `recovery` entries (see [docs/e2ee.md](docs/e2ee.md)); without invite the user is `pending`, and at most 50 accounts wait at a time (`too_many_pending`). Display names take no control or format characters (zero width, bidi) and are unique among members and guests, lookalikes included (`Iars` for `Lars`); letters of Cyrillic, Greek or Armenian do not mix with Latin ones |
 | POST | `/api/register/username` | invite code, or none if open | `display_name`, `invite` → `username`: a free username derived from the display name (`invite_required`, `invalid_invite`); only for who may register, since it tells which names exist |
 | POST | `/api/login/params` | — | `username` → `salt` for deriving the login secret (made up and stable for unknown usernames) |
 | POST | `/api/login` | — | `username`, `password` (login secret) → `token`, `user`; banned accounts get `account_banned` |
@@ -277,7 +284,7 @@ anyone out); at most 4 password hashes at the same time. Over a limit the answer
 | DELETE | `/api/channels/{id}/voice/{uid}` | `moderate` there | disconnect a member from the voice channel (`not_in_voice`, `voice_unavailable`) |
 | PUT, DELETE | `/api/channels/{id}/voice/guests/{gid}/mute`, `/api/channels/{id}/voice/guests/{gid}` | `moderate` there | mute a guest as above, or disconnect them; disconnecting ends the guest session and uses up the invite that admitted it (`not_in_voice`) |
 | GET, POST | `/api/channels/{id}/messages` | read: may see the channel; write: `send_messages` | ciphertext with `key_version`, or `text` in the landing channel; `?before=` pages back, `?since_rev=` returns everything created, edited, deleted or reacted to since a revision; `reply_to` (a message id) makes a reply, and messages carry the quoted message and their `reactions`; in the landing channel `preview` holds the link preview the sender built (encrypted messages carry it inside `body`, docs/e2ee.md); `attachments` (up to 10 upload ids of the author in this channel, else `invalid_attachment`; needs `attach_files` there now, too) attaches files, and messages list theirs (`id`, `name`, `kind`, `type`, `size`, `width`, `height`). Voice channels have a chat too; the same endpoints serve it |
-| POST | `/api/channels/{id}/attachments` | `send_messages` and `attach_files` there | raw body, `?name=`, optional `?width=`/`?height=` (pixels of an image or video) → the upload, waiting for its message for up to an hour. **Not end-to-end encrypted.** Images (PNG, JPEG, GIF, WebP), videos (MP4, WebM), UTF-8 text; `kind` `markdown` for `.md`/`.markdown`. At most 25 MiB (`attachment_too_large`), recognised by content (`unsupported_attachment`), 20 waiting per account (`too_many_uploads`); four uploads or copies at a time per server, others wait up to 30 s (`too_many_requests`) |
+| POST | `/api/channels/{id}/attachments` | `send_messages` and `attach_files` there | raw body, `?name=`, optional `?width=`/`?height=` (pixels of an image or video) → the upload, waiting for its message for up to an hour. **Not end-to-end encrypted.** Images (PNG, JPEG, GIF, WebP), videos (MP4, WebM), UTF-8 text; `kind` `markdown` for `.md`/`.markdown`. At most 25 MiB (`attachment_too_large`), recognised by content (`unsupported_attachment`), 20 waiting per account (`too_many_uploads`), within the storage of the member (`member_storage_full`) and the server (`server_storage_full`); four uploads or copies at a time per server, others wait up to 30 s (`too_many_requests`) |
 | GET | `/api/channels/{id}/attachments/{aid}` | may see the channel | the file, with range requests; files of deleted messages are gone. Text is always served as `text/plain`, with a sandbox CSP and `nosniff` |
 | PATCH | `/api/channels/{id}/messages/{mid}` | author | replace the content; marks the message edited |
 | DELETE | `/api/channels/{id}/messages/{mid}` | author or `moderate` | remove the content and the attached files (a tombstone stays for polling clients) |

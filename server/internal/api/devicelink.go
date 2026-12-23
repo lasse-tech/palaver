@@ -43,8 +43,8 @@ const (
 type deviceLink struct {
 	secret  []byte
 	expires time.Time
-	// from is the creating address (ipKey).
-	from string
+	// from is the creating source.
+	from source
 
 	// approved closes once a signed-in device has approved the link.
 	approved chan struct{}
@@ -90,25 +90,27 @@ type deviceLinkResponse struct {
 	Secret string `json:"secret"`
 }
 
-// open counts the links created from an address; mu held.
-func (d *deviceLinks) open(from string) int {
-	n := 0
+// open counts the links created from from.near and from.wide; mu held.
+func (d *deviceLinks) open(from source) (near, wide int) {
 	for _, l := range d.links {
-		if l.from == from {
-			n++
+		if l.from.near == from.near {
+			near++
+		}
+		if from.wide != "" && l.from.wide == from.wide {
+			wide++
 		}
 	}
-	return n
+	return near, wide
 }
 
 // handleCreateDeviceLink opens a link for a device that wants to sign in.
 func (s *Server) handleCreateDeviceLink(w http.ResponseWriter, r *http.Request) {
 	id, secret := randomID(16), randomID(32)
-	from := ipKey(s.guards.clientIP(r))
+	from := s.guards.source(r)
 	d := s.deviceLinks
 	d.mu.Lock()
 	d.prune(time.Now())
-	if d.open(from) >= maxDeviceLinksPerIP {
+	if near, wide := d.open(from); near >= maxDeviceLinksPerIP || wide >= maxDeviceLinksPerIP*wideFactor {
 		d.mu.Unlock()
 		writeError(w, http.StatusTooManyRequests, "too_many_requests")
 		return

@@ -122,6 +122,10 @@ func (d *checkup) config() {
 		d.fail(what, "%v", err)
 		bad = true
 	}
+	if _, err := attachmentsEnv(); err != nil {
+		d.fail(what, "%v", err)
+		bad = true
+	}
 	for _, name := range []string{"PALAVER_PRIVACY_URL", "PALAVER_IMPRINT_URL"} {
 		if _, err := httpsEnv(name); err != nil {
 			d.fail(what, "%v", err)
@@ -181,7 +185,9 @@ func (d *checkup) database(ctx context.Context) {
 		d.warn(what, "reachable, %d migration(s) not applied yet: palaverd has not started on this version (systemctl status %s)", len(pending), d.site.unit)
 		return
 	}
-	n, err := store.New(pool).CountUsers(ctx)
+	st := store.New(pool)
+	d.attachments(ctx, st)
+	n, err := st.CountUsers(ctx)
 	if err != nil {
 		d.fail(what, "%v", err)
 		return
@@ -191,6 +197,26 @@ func (d *checkup) database(ctx context.Context) {
 		return
 	}
 	d.ok(what, "reachable, %d account(s)", n)
+}
+
+// attachments compares the stored files with PALAVER_ATTACHMENTS_SERVER_MB.
+func (d *checkup) attachments(ctx context.Context, st *store.Store) {
+	const what = "attachments"
+	quota, err := attachmentsEnv()
+	if err != nil {
+		return // reported by config
+	}
+	used, err := st.AttachmentUsage(ctx)
+	if err != nil {
+		d.fail(what, "%v", err)
+		return
+	}
+	if used >= quota.Server/10*9 {
+		d.warn(what, "%d of %d MB used: uploads stop at the limit (PALAVER_ATTACHMENTS_SERVER_MB in %s)",
+			used>>20, quota.Server>>20, d.site.envFile)
+		return
+	}
+	d.ok(what, "%d of %d MB used", used>>20, quota.Server>>20)
 }
 
 // appServer checks the running palaverd directly, bypassing nginx.

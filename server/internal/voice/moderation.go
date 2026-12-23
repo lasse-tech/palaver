@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
@@ -62,7 +63,10 @@ func (i *Issuer) SetPermissions(ctx context.Context, channelID int64, who Who, r
 	return nil
 }
 
-// Remove disconnects a participant from a voice channel.
+// Remove disconnects a participant from a voice channel and revokes the join
+// tokens they hold for it, LiveKit's refreshed ones included, where LiveKit
+// runs with token_revocation (livekit.service); it then also answers for
+// someone who is not in the room.
 func (i *Issuer) Remove(ctx context.Context, channelID int64, who Who) error {
 	room := i.roomName(channelID)
 	roomCtx, err := i.withToken(ctx, &auth.VideoGrant{RoomAdmin: true, Room: room})
@@ -71,6 +75,9 @@ func (i *Issuer) Remove(ctx context.Context, channelID int64, who Who) error {
 	}
 	_, err = i.rooms.RemoveParticipant(roomCtx, &livekit.RoomParticipantIdentity{
 		Room: room, Identity: who.Identity(),
+		// Seconds, exclusive: tokens issued in this very second count too.
+		// Left empty, LiveKit spares the tokens of the last minute.
+		RevokeTokenTs: time.Now().Unix() + 1,
 	})
 	if err != nil {
 		return roomError("remove participant", err)

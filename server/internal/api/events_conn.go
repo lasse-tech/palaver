@@ -23,7 +23,7 @@ import (
 // {"type": "auth", "token": "…"}. Any origin. Limited per IP and while
 // signing in.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
-	from := ipKey(s.guards.clientIP(r))
+	from := s.guards.source(r)
 	if ok, wait := s.guards.events.Take(from); !ok {
 		writeTooMany(w, wait)
 		return

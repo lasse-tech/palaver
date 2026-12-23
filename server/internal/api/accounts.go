@@ -12,7 +12,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/lasse-tech/palaver/server/internal/auth"
@@ -42,15 +41,6 @@ var dummyHash = func() string {
 }()
 
 // validSecret checks the length of a login secret (base64).
-// validDisplayName: 1 to maxDisplayNameLen characters, no control or format
-// characters (zero width, bidi overrides), which would let "Lars\u200b" pass
-// for "Lars".
-func validDisplayName(name string) bool {
-	n := utf8.RuneCountInString(name)
-	return n > 0 && n <= maxDisplayNameLen &&
-		!strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) })
-}
-
 func validSecret(secret string) bool {
 	n := utf8.RuneCountInString(secret)
 	return n >= minPasswordLen && n <= maxPasswordLen
@@ -78,8 +68,8 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, req signUp) ([]by
 		return nil, "", false
 	}
 	// Display name required.
-	displayName := strings.TrimSpace(req.DisplayName)
-	if !validDisplayName(displayName) {
+	name, ok := displayName(req.DisplayName)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_display_name")
 		return nil, "", false
 	}
@@ -95,11 +85,15 @@ func (s *Server) check(w http.ResponseWriter, r *http.Request, req signUp) ([]by
 		writeError(w, http.StatusForbidden, "invite_required")
 		return nil, "", false
 	}
-	if err := s.store.CheckRegistration(r.Context(), invite, req.Username, displayName); err != nil {
+	if err := s.store.CheckRegistration(r.Context(), invite, req.Username, name); err != nil {
 		registerFailed(w, r, err)
 		return nil, "", false
 	}
-	return invite, displayName, true
+	if err := s.nameFree(r.Context(), name, 0); err != nil {
+		registerFailed(w, r, err)
+		return nil, "", false
+	}
+	return invite, name, true
 }
 
 // handleCheckRegistration validates a registration before the client
@@ -128,8 +122,8 @@ func (s *Server) handleSuggestUsername(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	name := strings.TrimSpace(req.DisplayName)
-	if !validDisplayName(name) {
+	name, ok := displayName(req.DisplayName)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_display_name")
 		return
 	}

@@ -23,6 +23,8 @@ const (
 	// Per IP (IPv6: /64): ipBurst sign-in requests, then one per ipEvery.
 	ipBurst = 30
 	ipEvery = 3 * time.Second
+	// wideFactor: an IPv6 /48 gets this many times the limits of a /64.
+	wideFactor = 4
 	// Per username and IP (IPv6: /64): userBurst failed logins or backup keys,
 	// then one per userEvery; per session for checkCurrentSecret.
 	userBurst = 10
@@ -41,6 +43,19 @@ const (
 	// Per account and channel: dropBurst reports of unopenable keys, then one per dropEvery.
 	dropBurst = 5
 	dropEvery = time.Minute
+	// Per account: messageBurst messages sent or edited, then one per messageEvery.
+	messageBurst = 30
+	messageEvery = 3 * time.Second
+	// Per account: reactionBurst reactions, then one per reactionEvery.
+	reactionBurst = 60
+	reactionEvery = time.Second
+	// Per account: ringBurst calls started, then one per ringEvery.
+	ringBurst = 5
+	ringEvery = time.Minute
+	// Per account: profileBurst changes of the display name, as many of the
+	// status line, then one per profileEvery each.
+	profileBurst = 5
+	profileEvery = time.Minute
 	// fileSlots concurrent attachment uploads and copies (bodies up to
 	// attach.MaxBytes in memory); wait up to fileWait.
 	fileSlots = 4
@@ -56,11 +71,11 @@ var DefaultTrustedProxies = []netip.Prefix{
 // guards bundles the server's rate limits.
 type guards struct {
 	trusted []netip.Prefix
-	ip      *ratelimit.Limiter
-	user    *ratelimit.Limiter
+	ip      *netLimiter
+	user    *netLimiter
 	hashes  *ratelimit.Gate
 	// events: event connections per IP (eventsBurst).
-	events *ratelimit.Limiter
+	events *netLimiter
 	// uploads: picture uploads per account; pictures: decode slots.
 	uploads  *ratelimit.Limiter
 	pictures *ratelimit.Gate
@@ -68,19 +83,27 @@ type guards struct {
 	files *ratelimit.Gate
 	// drops: reports of unopenable channel keys (each makes every member reseal).
 	drops *ratelimit.Limiter
+	// Writes per account (perAccount).
+	messages, reactions, ringing, displayNames, statusTexts *ratelimit.Limiter
 }
 
 func newGuards(trusted []netip.Prefix) *guards {
 	return &guards{
 		trusted:  trusted,
-		ip:       ratelimit.New(ipBurst, ipEvery),
-		user:     ratelimit.New(userBurst, userEvery),
+		ip:       newNetLimiter(ipBurst, ipEvery),
+		user:     newNetLimiter(userBurst, userEvery),
 		hashes:   ratelimit.NewGate(hashSlots, hashWait),
-		events:   ratelimit.New(eventsBurst, eventsEvery),
+		events:   newNetLimiter(eventsBurst, eventsEvery),
 		uploads:  ratelimit.New(uploadBurst, uploadEvery),
 		pictures: ratelimit.NewGate(pictureSlots, pictureWait),
 		files:    ratelimit.NewGate(fileSlots, fileWait),
 		drops:    ratelimit.New(dropBurst, dropEvery),
+
+		messages:     ratelimit.New(messageBurst, messageEvery),
+		reactions:    ratelimit.New(reactionBurst, reactionEvery),
+		ringing:      ratelimit.New(ringBurst, ringEvery),
+		displayNames: ratelimit.New(profileBurst, profileEvery),
+		statusTexts:  ratelimit.New(profileBurst, profileEvery),
 	}
 }
 
@@ -119,28 +142,84 @@ func (g *guards) trustedPeer(a netip.Addr) bool {
 	return false
 }
 
-// ipKey groups IPv6 addresses by /64.
-func ipKey(a netip.Addr) string {
+// source is what the per-address limits count by.
+type source struct {
+	// near is the address, for IPv6 its /64.
+	near string
+	// wide is the IPv6 address's /48, what one customer may hold; IPv4: "".
+	wide string
+}
+
+// sourceOf returns the source of an address.
+func sourceOf(a netip.Addr) source {
 	if a.Is6() {
-		if p, err := a.Prefix(64); err == nil {
-			return p.String()
+		near, err := a.Prefix(64)
+		wide, err2 := a.Prefix(48)
+		if err == nil && err2 == nil {
+			return source{near: near.String(), wide: wide.String()}
 		}
 	}
-	return a.String()
+	return source{near: a.String()}
+}
+
+// with prefixes both keys.
+func (f source) with(prefix string) source {
+	f.near = prefix + f.near
+	if f.wide != "" {
+		f.wide = prefix + f.wide
+	}
+	return f
+}
+
+// source is the request's source.
+func (g *guards) source(r *http.Request) source {
+	return sourceOf(g.clientIP(r))
+}
+
+// netLimiter limits per source: near, and wide with wideFactor times as much.
+type netLimiter struct {
+	near, wide *ratelimit.Limiter
+}
+
+func newNetLimiter(burst int, every time.Duration) *netLimiter {
+	return &netLimiter{
+		near: ratelimit.New(burst, every),
+		wide: ratelimit.New(burst*wideFactor, every/wideFactor),
+	}
+}
+
+// Take uses one token of each of f's buckets, or none.
+func (l *netLimiter) Take(f source) (bool, time.Duration) {
+	ok, wait := l.near.Take(f.near)
+	if !ok || f.wide == "" {
+		return ok, wait
+	}
+	if ok, wait = l.wide.Take(f.wide); !ok {
+		l.near.Refund(f.near)
+	}
+	return ok, wait
+}
+
+// Refund gives back what Take used.
+func (l *netLimiter) Refund(f source) {
+	l.near.Refund(f.near)
+	if f.wide != "" {
+		l.wide.Refund(f.wide)
+	}
 }
 
 // failureKey is the failed-sign-in bucket for username (case-insensitive) and
-// the request's IP.
-func (s *Server) failureKey(r *http.Request, username string) string {
-	return "user:" + strings.ToLower(username) + "|" + ipKey(s.guards.clientIP(r))
+// the request's source.
+func (s *Server) failureKey(r *http.Request, username string) source {
+	return s.guards.source(r).with("user:" + strings.ToLower(username) + "|")
 }
 
 // sessionFailureKey is the bucket of failed password checks of one session,
 // given its token hash. Sessions minted through a device link use the bucket
 // of the session that approved it (store.SessionParent), so new sessions never
 // bring a fresh budget.
-func sessionFailureKey(hash []byte) string {
-	return "session:" + string(hash)
+func sessionFailureKey(hash []byte) source {
+	return source{near: "session:" + string(hash)}
 }
 
 // writeTooMany answers 429 with the seconds until the next try.
@@ -152,7 +231,18 @@ func writeTooMany(w http.ResponseWriter, wait time.Duration) {
 // limited guards a sign-in endpoint with the per-IP limit.
 func (s *Server) limited(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if ok, wait := s.guards.ip.Take(ipKey(s.guards.clientIP(r))); !ok {
+		if ok, wait := s.guards.ip.Take(s.guards.source(r)); !ok {
+			writeTooMany(w, wait)
+			return
+		}
+		h(w, r)
+	}
+}
+
+// perAccount guards a write with a per-account limit; inside authed.
+func (s *Server) perAccount(l *ratelimit.Limiter, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if ok, wait := l.Take(strconv.FormatInt(caller(r.Context()).user.ID, 10)); !ok {
 			writeTooMany(w, wait)
 			return
 		}
@@ -164,13 +254,13 @@ func (s *Server) limited(h http.HandlerFunc) http.HandlerFunc {
 // its failure budget while it runs, so parallel tries cannot overrun it.
 type attempt struct {
 	s      *Server
-	key    string
+	key    source
 	failed bool
 }
 
 // tryAttempt takes a token of key's failure budget; otherwise answers 429.
 // Call done when the check is over.
-func (s *Server) tryAttempt(w http.ResponseWriter, key string) (*attempt, bool) {
+func (s *Server) tryAttempt(w http.ResponseWriter, key source) (*attempt, bool) {
 	ok, wait := s.guards.user.Take(key)
 	if !ok {
 		writeTooMany(w, wait)

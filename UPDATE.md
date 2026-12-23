@@ -21,6 +21,7 @@ Placeholders in the commands:
 3. [Update](#3-update)
 4. [LiveKit](#4-livekit)
 5. [Check](#5-check)
+- [Once: LiveKit installed by hand](#once-livekit-installed-by-hand)
 - [Once: servers installed by hand](#once-servers-installed-by-hand)
 - [Once: servers installed with install.sh](#once-servers-installed-with-installsh)
 - [Back to the previous version](#back-to-the-previous-version)
@@ -58,7 +59,7 @@ Load the package lists.
 sudo apt update
 ```
 
-Install the new version; palaverd restarts.
+Install the new version; palaverd restarts. A new LiveKit (`palaver-livekit`) restarts too; calls in progress drop.
 
 ```sh
 sudo apt upgrade
@@ -78,19 +79,13 @@ Show the new version.
 
 ## 4. LiveKit
 
-Only for a newer LiveKit in the release notes. Show the installed version.
+LiveKit comes with the package `palaver-livekit` in [step 3](#3-update). Show the installed version.
 
 ```sh
 /opt/palaver/bin/livekit-server --version
 ```
 
-Download and install: [INSTALL.md, step 7](INSTALL.md#7-livekit), without the configuration.
-
-Restart LiveKit; calls in progress drop.
-
-```sh
-sudo systemctl restart livekit
-```
+Set up before that package: once [Once: LiveKit installed by hand](#once-livekit-installed-by-hand).
 
 ## 5. Check
 
@@ -101,6 +96,38 @@ sudo -u palaver /opt/palaver/bin/palaverd -env /opt/palaver/etc/palaverd.env doc
 ```
 
 Open the web client and log in.
+
+## Once: LiveKit installed by hand
+
+- for: servers set up before the package `palaver-livekit`
+- once, after [step 3](#3-update)
+- `/opt/palaver/etc/livekit.yaml` stays as it is
+
+Install the package, if `apt upgrade` has not; it replaces `/opt/palaver/bin/livekit-server` and restarts LiveKit, calls in progress drop.
+
+```sh
+sudo apt install palaver-livekit
+```
+
+**Destructive:** remove the hand-written unit (`/etc/systemd/system/livekit.service`).
+
+```sh
+sudo rm /etc/systemd/system/livekit.service
+sudo systemctl daemon-reload
+```
+
+Enable the package's unit and restart LiveKit with it.
+
+```sh
+sudo systemctl reenable livekit
+sudo systemctl restart livekit
+```
+
+Show the unit's file and its state; expected: `/usr/lib/systemd/system/livekit.service`, `active`.
+
+```sh
+systemctl show livekit -p FragmentPath -p ActiveState
+```
 
 ## Once: servers installed by hand
 
@@ -164,10 +191,10 @@ Load the package lists.
 sudo apt update
 ```
 
-Install `palaver-server`.
+Install `palaver-server` and `palaver-livekit`.
 
 ```sh
-sudo apt install palaver-server
+sudo apt install palaver-server palaver-livekit
 ```
 
 Check and load nginx.
@@ -182,7 +209,7 @@ Enable and start palaverd.
 sudo systemctl enable --now palaverd
 ```
 
-Next: [step 4](#4-livekit).
+Next: [Once: LiveKit installed by hand](#once-livekit-installed-by-hand).
 
 ## Once: servers installed with install.sh
 

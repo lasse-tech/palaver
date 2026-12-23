@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -54,8 +55,10 @@ func (s *Store) CreateGuestInvite(ctx context.Context, codeHash []byte, inv Gues
 // AdmitGuest consumes one use of a guest invite and opens a guest session
 // with its rights and expiry, in one transaction. ErrInviteInvalid for an
 // unknown, expired or used-up code; ErrDisplayNameTaken if a member or an
-// active guest has the name, case ignored.
-func (s *Store) AdmitGuest(ctx context.Context, codeHash, tokenHash []byte, displayName string) (Guest, error) {
+// active guest has the name, case ignored, or one that lookalike reports.
+func (s *Store) AdmitGuest(ctx context.Context, codeHash, tokenHash []byte, displayName string,
+	lookalike func(string) bool,
+) (Guest, error) {
 	var g Guest
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var inv GuestInvite
@@ -78,6 +81,13 @@ func (s *Store) AdmitGuest(ctx context.Context, codeHash, tokenHash []byte, disp
 			return fmt.Errorf("check guest name: %w", err)
 		}
 		if taken {
+			return ErrDisplayNameTaken
+		}
+		names, err := displayNames(ctx, tx, 0)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(names, lookalike) {
 			return ErrDisplayNameTaken
 		}
 		if err := tx.QueryRow(ctx, `

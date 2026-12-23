@@ -63,15 +63,15 @@ Architecture: amd64
 Maintainer: lasse tech <lars@lasse-tech.de>
 Installed-Size: $(du -sk --exclude=DEBIAN "$root" | cut -f1)
 Depends: passwd
-Recommends: postgresql, nginx
+Recommends: palaver-livekit, postgresql, nginx
 Section: net
 Priority: optional
 Homepage: https://palaver.social
 Description: Palaver server (palaverd) and web client
  Voice, text and screen chat for gamers: the app server palaverd, the web
  client, systemd units, the nginx snippet palaver-web.conf, log rotation and
- the journal namespace palaver. Database, configuration, LiveKit, nginx site
- and certificate are set up by hand (INSTALL.md).
+ the journal namespace palaver. LiveKit comes with palaver-livekit. Database,
+ configuration, nginx site and certificate are set up by hand (INSTALL.md).
 EOF
 
 mkdir -p "$out"

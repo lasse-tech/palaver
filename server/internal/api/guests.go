@@ -181,8 +181,8 @@ func (s *Server) handleGuestJoin(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	name := strings.TrimSpace(req.DisplayName)
-	if !validDisplayName(name) {
+	name, ok := displayName(req.DisplayName)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_display_name")
 		return
 	}
@@ -191,7 +191,7 @@ func (s *Server) handleGuestJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, hash := auth.NewToken()
-	g, err := s.store.AdmitGuest(r.Context(), auth.HashToken(req.Code), hash, name)
+	g, err := s.store.AdmitGuest(r.Context(), auth.HashToken(req.Code), hash, name, looksLike(name))
 	switch {
 	case errors.Is(err, store.ErrInviteInvalid):
 		writeError(w, http.StatusForbidden, "invalid_invite")

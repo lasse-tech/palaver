@@ -19,7 +19,7 @@ const maxChannelNameLen = 64
 func validChannelName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
-	return name, n > 0 && n <= maxChannelNameLen
+	return name, n > 0 && n <= maxChannelNameLen && plainLine(name)
 }
 
 // channelAccess holds the caller's permissions per channel (perm.Set.InChannel).

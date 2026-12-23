@@ -25,6 +25,7 @@ Placeholders in the commands:
 7. [LiveKit](#7-livekit)
 8. [Check](#8-check)
 - [Once: camera in the browser (0.5.0)](#once-camera-in-the-browser-050)
+- [Once: new service files](#once-new-service-files)
 - [Once: servers installed with install.sh](#once-servers-installed-with-installsh)
 - [Back to the previous version](#back-to-the-previous-version)
 
@@ -170,6 +171,35 @@ Check and load it.
 
 ```sh
 sudo nginx -t && sudo systemctl reload nginx
+```
+
+## Once: new service files
+
+- for: servers set up with 0.6.1 or older
+
+Replace the content of palaverd's unit: `palaverd.service` in [INSTALL-TARBALL.md, step 6](INSTALL-TARBALL.md#6-palaverd).
+
+```sh
+sudo vi /etc/systemd/system/palaverd.service
+```
+
+Replace the content of LiveKit's unit: `livekit.service` in [step 7](INSTALL-TARBALL.md#7-livekit).
+
+```sh
+sudo vi /etc/systemd/system/livekit.service
+```
+
+Load the units and restart; calls in progress drop.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart livekit palaverd
+```
+
+Show their state; expected: `active` each.
+
+```sh
+systemctl is-active livekit palaverd
 ```
 
 ## Once: servers installed with install.sh

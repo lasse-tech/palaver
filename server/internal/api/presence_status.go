@@ -50,14 +50,19 @@ func validStatus(status string) bool {
 }
 
 // validActivity trims a game name: one line, at most maxStatusTextLen
-// characters, no control characters.
+// characters, no control characters; bidi controls are dropped.
 func validActivity(activity string) (string, bool) {
-	activity = strings.TrimSpace(activity)
+	activity = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Bidi_Control, r) {
+			return -1
+		}
+		return r
+	}, activity))
 	ok := utf8.RuneCountInString(activity) <= maxStatusTextLen && !strings.ContainsFunc(activity, unicode.IsControl)
 	return activity, ok
 }
 
-// setPresence records a session's report and publishes members on any status
+// setPresence records a session's report and raises EventMembers on any status
 // or activity change; not for pending accounts.
 func (s *Server) setPresence(u store.User, token, status string, idle *int, activity string) {
 	changed := s.presence.set(u.ID, sessionKey(token), status)
@@ -71,7 +76,7 @@ func (s *Server) setPresence(u store.User, token, status string, idle *int, acti
 	}
 	s.presence.reportIdle(u.ID, sessionKey(token), seconds)
 	if changed && !u.Pending {
-		s.events.Publish(Event{Type: EventMembers}, admitted)
+		s.members.raise()
 	}
 }
 
@@ -165,7 +170,7 @@ func (s *Server) handleSetTitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := strings.TrimSpace(req.Title)
-	if utf8.RuneCountInString(title) > maxTitleLen || strings.ContainsFunc(title, unicode.IsControl) {
+	if utf8.RuneCountInString(title) > maxTitleLen || !plainLine(title) {
 		writeError(w, http.StatusBadRequest, "invalid_title")
 		return
 	}
@@ -190,14 +195,14 @@ type statusTextRequest struct {
 }
 
 // statusText reads a status line: trimmed, one line, at most
-// maxStatusTextLen characters, no control characters; "" clears it.
+// maxStatusTextLen characters (plainLine); "" clears it.
 func statusText(w http.ResponseWriter, r *http.Request) (statusTextRequest, bool) {
 	var req statusTextRequest
 	if !decode(w, r, &req) {
 		return req, false
 	}
 	req.StatusText = strings.TrimSpace(req.StatusText)
-	if utf8.RuneCountInString(req.StatusText) > maxStatusTextLen || strings.ContainsFunc(req.StatusText, unicode.IsControl) {
+	if utf8.RuneCountInString(req.StatusText) > maxStatusTextLen || !plainLine(req.StatusText) {
 		writeError(w, http.StatusBadRequest, "invalid_status_text")
 		return req, false
 	}
@@ -213,13 +218,17 @@ func (s *Server) handleSetDisplayName(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	name := strings.TrimSpace(req.DisplayName)
-	if !validDisplayName(name) {
+	name, ok := displayName(req.DisplayName)
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_display_name")
 		return
 	}
 	old := caller(r.Context()).user
-	u, err := s.store.SetDisplayName(r.Context(), old.ID, name)
+	var u store.User
+	err := s.nameFree(r.Context(), name, old.ID)
+	if err == nil {
+		u, err = s.store.SetDisplayName(r.Context(), old.ID, name)
+	}
 	if errors.Is(err, store.ErrDisplayNameTaken) {
 		writeError(w, http.StatusConflict, "display_name_taken")
 		return

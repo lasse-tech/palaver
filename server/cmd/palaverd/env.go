@@ -11,7 +11,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lasse-tech/palaver/server/internal/api"
 	"github.com/lasse-tech/palaver/server/internal/dogan"
+	"github.com/lasse-tech/palaver/server/internal/store"
 )
 
 // prefixesEnv reads a comma-separated list of addresses or CIDR prefixes; unset: nil.
@@ -92,6 +94,32 @@ func daysEnv(name string, def int) (int, error) {
 		return 0, fmt.Errorf("%s: %q is not a positive number of days", name, v)
 	}
 	return n, nil
+}
+
+// attachmentsEnv reads PALAVER_ATTACHMENTS_MEMBER_MB and PALAVER_ATTACHMENTS_SERVER_MB.
+func attachmentsEnv() (store.AttachmentQuota, error) {
+	member, err := mebibytesEnv("PALAVER_ATTACHMENTS_MEMBER_MB", api.DefaultAttachmentsMemberMB)
+	if err != nil {
+		return store.AttachmentQuota{}, err
+	}
+	server, err := mebibytesEnv("PALAVER_ATTACHMENTS_SERVER_MB", api.DefaultAttachmentsServerMB)
+	if err != nil {
+		return store.AttachmentQuota{}, err
+	}
+	return store.AttachmentQuota{Member: member, Server: server}, nil
+}
+
+// mebibytesEnv reads a positive number of MiB as bytes; unset: def MiB.
+func mebibytesEnv(name string, def int64) (int64, error) {
+	v := strings.TrimSpace(os.Getenv(name))
+	if v == "" {
+		return def << 20, nil
+	}
+	n, err := strconv.ParseInt(v, 10, 32)
+	if err != nil || n < 1 {
+		return 0, fmt.Errorf("%s: %q is not a positive number of MiB", name, v)
+	}
+	return n << 20, nil
 }
 
 // boolEnv reads a boolean environment variable; unset: false.

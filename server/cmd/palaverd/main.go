@@ -45,6 +45,9 @@
 //	PALAVER_AUDIT_DAYS          audit log retention in days (default 14)
 //	PALAVER_PENDING_DAYS        delete accounts no admin let in after this many
 //	                            days (default: never)
+//	PALAVER_ATTACHMENTS_MEMBER_MB  storage for one member's files in MiB
+//	                            (default 1024)
+//	PALAVER_ATTACHMENTS_SERVER_MB  storage for all files in MiB (default 10240)
 //	PALAVER_IMPRINT_URL         https address of the server's legal notice, linked
 //	                            at sign-in (default: the one of palaver.social)
 //	PALAVER_PUBLIC_URL          public address for Dogan (default: the address
@@ -195,6 +198,10 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	quota, err := attachmentsEnv()
+	if err != nil {
+		return err
+	}
 	privacyURL, err := httpsEnv("PALAVER_PRIVACY_URL")
 	if err != nil {
 		return err
@@ -230,7 +237,7 @@ func serve(ctx context.Context) error {
 	}
 	handler := api.New(st, vi, api.Options{
 		Version: version, OpenRegistration: openReg, TrustedProxies: trusted, Log: logs, AuditDays: auditDays,
-		Dogan: reporter, PrivacyURL: privacyURL, ImprintURL: imprintURL,
+		Dogan: reporter, PrivacyURL: privacyURL, ImprintURL: imprintURL, Attachments: quota,
 	})
 	srv := &http.Server{
 		Addr:              listen,

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+[Unit]
+Description=LiveKit media server for Palaver
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=palaver
+Group=palaver
+Environment=LIVEKIT_TOKEN_REVOCATION_ENABLED=true
+ExecStart=/opt/palaver/bin/livekit-server --config /opt/palaver/etc/livekit.yaml
+Restart=on-failure
+RestartSec=2
+LogNamespace=palaver
+LimitNOFILE=65536
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=50%
+
+[Install]
+WantedBy=multi-user.target

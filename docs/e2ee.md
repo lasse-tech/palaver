@@ -287,7 +287,7 @@ Android app (`lib/device-link.ts`, `server/internal/api/devicelink.go`):
 palaverd sees the token it issues, never the identity key. Links live in
 memory for five minutes and are gone once claimed; the claim fails once the
 approving session has ended. An address (IPv6: its /64) holds at most five
-open links (`429 too_many_requests`). A session that
+open links, an IPv6 /48 twenty (`429 too_many_requests`). A session that
 came from a link cannot approve links itself (`403 forbidden`), and it
 shares the budget of failed password checks of the session that approved
 it (`sessions.parent_hash`), so new sessions never bring a fresh budget. Whoever approves a code

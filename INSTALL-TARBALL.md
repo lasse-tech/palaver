@@ -65,7 +65,8 @@ Placeholders in the commands:
 | 20–30 people with screen sharing | 2 cores | 4 GB | 40 GB |
 
 - bandwidth: ~1 Mbit/s per person in voice, +3–4 Mbit/s per viewer of a 1080p screen share, +0.2–2 Mbit/s per viewer and camera (by tile size)
-- attachments: up to 25 MiB each, stored in the database
+- attachments: up to 25 MiB each, stored in the database; at most 1 GB per member and 10 GB per server
+  ([configurable](#configuration-reference)), backups need as much again
 
 Open ports to the server:
 
@@ -238,6 +239,21 @@ ProtectControlGroups=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=50%
 
 [Install]
 WantedBy=multi-user.target
@@ -245,17 +261,17 @@ WantedBy=multi-user.target
 
 ## 7. LiveKit
 
-Download LiveKit 1.13.7 from GitHub and verify it; the line must end in `OK`.
+Download LiveKit 1.14.1 from GitHub and verify it; the line must end in `OK`.
 
 ```sh
-curl -fLO https://github.com/livekit/livekit/releases/download/v1.13.7/livekit_1.13.7_linux_amd64.tar.gz
-echo "6634aeeb2fb1366b6723708ae4320b9d5408106a4c63457c5e845ae3979c90e2  livekit_1.13.7_linux_amd64.tar.gz" | sha256sum -c
+curl -fLO https://github.com/livekit/livekit/releases/download/v1.14.1/livekit_1.14.1_linux_amd64.tar.gz
+echo "29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54  livekit_1.14.1_linux_amd64.tar.gz" | sha256sum -c
 ```
 
 Unpack and install the binary.
 
 ```sh
-tar -xzf livekit_1.13.7_linux_amd64.tar.gz livekit-server
+tar -xzf livekit_1.14.1_linux_amd64.tar.gz livekit-server
 sudo install -m 755 livekit-server /opt/palaver/bin/livekit-server
 ```
 
@@ -314,6 +330,7 @@ Wants=network-online.target
 [Service]
 User=palaver
 Group=palaver
+Environment=LIVEKIT_TOKEN_REVOCATION_ENABLED=true
 ExecStart=/opt/palaver/bin/livekit-server --config /opt/palaver/etc/livekit.yaml
 Restart=on-failure
 RestartSec=2
@@ -325,6 +342,27 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+CapabilityBoundingSet=
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=50%
 
 [Install]
 WantedBy=multi-user.target
@@ -837,6 +875,8 @@ sudo systemctl restart livekit
 | `PALAVER_TRUSTED_PROXIES` | localhost | addresses or CIDR prefixes of reverse proxies for `X-Forwarded-For`, comma-separated |
 | `PALAVER_AUDIT_DAYS` | `14` | retention of the audit log (with IP addresses) in days |
 | `PALAVER_PENDING_DAYS` | – | accounts no admin let in are deleted this many days after sign-up; unset: never |
+| `PALAVER_ATTACHMENTS_MEMBER_MB` | `1024` | storage for one member's attachments in MiB, admins included; at the limit new uploads are refused, nothing is deleted |
+| `PALAVER_ATTACHMENTS_SERVER_MB` | `10240` | storage for all attachments in MiB; keep it well below the free space of the database's disk |
 | `PALAVER_WEB_URL` | – | web client address if not `/` (same host as `PALAVER_PUBLIC_URL`) |
 | `PALAVER_DOGAN_URL` | `https://www.lasse-tech.de/dogan` | Dogan reporting; `off`: never report, the owner is not asked |
 | `PALAVER_DOGAN_ENROLL` | – | one-time Dogan enrollment code; counts as the owner's consent |

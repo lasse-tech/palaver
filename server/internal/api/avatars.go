@@ -101,10 +101,10 @@ func (s *Server) handleDeleteAvatar(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, u)
 }
 
-// profileChanged publishes EventMembers unless u is pending.
+// profileChanged raises EventMembers unless u is pending.
 func (s *Server) profileChanged(u store.User) {
 	if !u.Pending {
-		s.events.Publish(Event{Type: EventMembers}, admitted)
+		s.members.raise()
 	}
 }
 

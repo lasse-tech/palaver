@@ -103,11 +103,11 @@ const (
 // auditActions lists all actions in filter order.
 var auditActions = []string{
 	auditRegistered, auditLogin, auditLoginFailed, auditLogout, auditDeviceLinked, auditPasswordChanged, auditPasswordFailed,
-	auditRecovered, auditRecoveryFailed, auditBackupKeysReplaced, auditSigningKeySet, auditAccountDeleted,
-	auditAvatarSet, auditAvatarRemoved,
+	auditRecovered, auditRecoveryFailed, auditBackupKeysReplaced, auditSigningKeySet, auditIdentityBound, auditAccountDeleted,
+	auditAvatarSet, auditAvatarRemoved, auditDisplayNameChanged,
 	auditUserApproved, auditUserRejected, auditUserBanned, auditUserUnbanned, auditUserDeleted, auditUserRoles, auditBotStatusSet, auditUserTitle,
 	auditRoleCreated, auditRoleUpdated, auditRoleDeleted,
-	auditServerRenamed, auditServerSubtitle, auditServerIconSet, auditServerIconRemoved, auditAFKChanged, auditHeaderChanged, auditInviteCreated, auditGuestInviteCreated, auditSoundSet,
+	auditServerRenamed, auditServerSubtitle, auditServerIconSet, auditServerIconRemoved, auditAFKChanged, auditHeaderChanged, auditInviteCreated, auditGuestInviteCreated, auditInviteRevoked, auditGuestInviteRevoked, auditSoundSet,
 	auditSoundRemoved, auditDoganConsent, auditDoganListing, auditDoganShare,
 	auditChannelCreated, auditChannelUpdated, auditChannelDeleted, auditChannelOverrides, auditChannelsReordered,
 	auditMotdSet, auditMotdCleared, auditMessageDeleted, auditUpload, auditChannelKey, auditChannelKeyDrop,

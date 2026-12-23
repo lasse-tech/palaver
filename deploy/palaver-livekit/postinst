@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# palaver-livekit postinst: restarts LiveKit if it runs, also on the first
+# install (it replaces a livekit-server installed by hand). Nothing is enabled
+# or started: the configuration is not there yet on a new server.
+set -e
+
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+	systemctl try-restart livekit.service || true
+fi
+
+exit 0

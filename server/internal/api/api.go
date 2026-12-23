@@ -49,6 +49,9 @@ type Options struct {
 	Log *logbuf.Buffer
 	// AuditDays is the audit retention; 0: DefaultAuditDays.
 	AuditDays int
+	// Attachments is the storage for files; 0: DefaultAttachmentsMemberMB,
+	// DefaultAttachmentsServerMB.
+	Attachments store.AttachmentQuota
 	// Dogan is the Dogan client; nil: off.
 	Dogan *dogan.Client
 }
@@ -63,8 +66,10 @@ type Server struct {
 	presence  *presence
 	guards    *guards
 	events    *hub
-	mutes     *serverMutes
-	requests  *requestCounter
+	// members publishes EventMembers for changes members make themselves.
+	members  *notice
+	mutes    *serverMutes
+	requests *requestCounter
 	// pulled: members moved into a full voice channel, admitted there once (voice.go).
 	pulled *pulledIn
 	// rings: 1:1 calls ringing (calls.go).
@@ -91,6 +96,9 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 
 		deviceLinks: newDeviceLinks(),
 	}
+	s.members = &notice{every: membersEvery, publish: func() {
+		s.events.Publish(Event{Type: EventMembers}, admitted)
+	}}
 	trusted := opts.TrustedProxies
 	if trusted == nil {
 		trusted = DefaultTrustedProxies
@@ -117,8 +125,8 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 	s.mux.HandleFunc("GET /api/me", s.authed(0, s.handleMe))
 	s.mux.HandleFunc("PUT /api/me/last-channel", s.authed(0, s.handleSetLastChannel))
 	s.mux.HandleFunc("PUT /api/me/presence", s.authed(0, s.handleSetPresence))
-	s.mux.HandleFunc("PUT /api/me/status-text", s.authed(0, s.handleSetStatusText))
-	s.mux.HandleFunc("PUT /api/me/display-name", s.authed(0, s.handleSetDisplayName))
+	s.mux.HandleFunc("PUT /api/me/status-text", s.authed(0, s.perAccount(s.guards.statusTexts, s.handleSetStatusText)))
+	s.mux.HandleFunc("PUT /api/me/display-name", s.authed(0, s.perAccount(s.guards.displayNames, s.handleSetDisplayName)))
 	s.mux.HandleFunc("PUT /api/me/hide-title", s.authed(0, s.handleSetHideTitle))
 	s.mux.HandleFunc("GET /api/me/keys", s.authed(0, s.handleMyKeys))
 	s.mux.HandleFunc("PUT /api/me/signing-key", s.authed(0, s.handleSetSigningKey))
@@ -197,7 +205,7 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 	s.mux.HandleFunc("PUT /api/channels/{id}/overrides", s.authed(perm.ManageChannels, s.handleSetChannelOverrides))
 	s.mux.HandleFunc("POST /api/channels/{id}/voice", s.authed(0, s.handleJoinVoice))
 	s.mux.HandleFunc("GET /api/calls", s.authed(0, s.handleCalls))
-	s.mux.HandleFunc("POST /api/channels/{id}/ring", s.authed(0, s.handleRing))
+	s.mux.HandleFunc("POST /api/channels/{id}/ring", s.authed(0, s.perAccount(s.guards.ringing, s.handleRing)))
 	s.mux.HandleFunc("DELETE /api/channels/{id}/ring", s.authed(0, s.handleStopRing))
 	s.mux.HandleFunc("PUT /api/channels/{id}/voice/{uid}/mute", s.authed(0, s.handleMuteVoice))
 	s.mux.HandleFunc("DELETE /api/channels/{id}/voice/{uid}", s.authed(0, s.handleKickVoice))
@@ -207,10 +215,10 @@ func New(st *store.Store, vi *voice.Issuer, opts Options) *Server {
 
 	// Text messages.
 	s.mux.HandleFunc("GET /api/channels/{id}/messages", s.authed(0, s.handleMessages))
-	s.mux.HandleFunc("POST /api/channels/{id}/messages", s.authed(0, s.handlePostMessage))
-	s.mux.HandleFunc("PATCH /api/channels/{id}/messages/{mid}", s.authed(0, s.handleEditMessage))
+	s.mux.HandleFunc("POST /api/channels/{id}/messages", s.authed(0, s.perAccount(s.guards.messages, s.handlePostMessage)))
+	s.mux.HandleFunc("PATCH /api/channels/{id}/messages/{mid}", s.authed(0, s.perAccount(s.guards.messages, s.handleEditMessage)))
 	s.mux.HandleFunc("DELETE /api/channels/{id}/messages/{mid}", s.authed(0, s.handleDeleteMessage))
-	s.mux.HandleFunc("POST /api/channels/{id}/messages/{mid}/reactions", s.authed(0, s.handleAddReaction))
+	s.mux.HandleFunc("POST /api/channels/{id}/messages/{mid}/reactions", s.authed(0, s.perAccount(s.guards.reactions, s.handleAddReaction)))
 	s.mux.HandleFunc("DELETE /api/channels/{id}/messages/{mid}/reactions/{rid}", s.authed(0, s.handleRemoveReaction))
 	s.mux.HandleFunc("POST /api/channels/{id}/attachments", s.authed(0, s.handleUpload))
 	s.mux.HandleFunc("POST /api/channels/{id}/attachments/copy", s.authed(0, s.handleCopyAttachment))

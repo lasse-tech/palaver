@@ -28,6 +28,42 @@ const (
 	maxPixels = 1 << 14
 )
 
+// Attachment storage unless PALAVER_ATTACHMENTS_MEMBER_MB and
+// PALAVER_ATTACHMENTS_SERVER_MB are set, in MiB.
+const (
+	DefaultAttachmentsMemberMB = 1 << 10
+	DefaultAttachmentsServerMB = 10 << 10
+)
+
+// attachmentQuota is the configured quota, admins included.
+func (s *Server) attachmentQuota() store.AttachmentQuota {
+	q := s.opts.Attachments
+	if q.Member == 0 {
+		q.Member = DefaultAttachmentsMemberMB << 20
+	}
+	if q.Server == 0 {
+		q.Server = DefaultAttachmentsServerMB << 20
+	}
+	return q
+}
+
+// uploadFailed answers an error from AddAttachment or CopyAttachment.
+func uploadFailed(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, store.ErrTooManyUploads):
+		writeError(w, http.StatusTooManyRequests, "too_many_uploads")
+	case errors.Is(err, store.ErrMemberQuota):
+		writeError(w, http.StatusConflict, "member_storage_full")
+	case errors.Is(err, store.ErrServerQuota):
+		slog.WarnContext(r.Context(), "attachment storage full (PALAVER_ATTACHMENTS_SERVER_MB)")
+		writeError(w, http.StatusConflict, "server_storage_full")
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found")
+	default:
+		internalError(w, r, err)
+	}
+}
+
 // handleUpload stores the raw body as a pending upload for the next
 // message. ?name=: file name; ?width=, ?height=: optional pixel size.
 func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
@@ -70,13 +106,9 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 			a.Width, a.Height = nil, nil
 		}
 	}
-	stored, err := s.store.AddAttachment(r.Context(), a)
-	if errors.Is(err, store.ErrTooManyUploads) {
-		writeError(w, http.StatusTooManyRequests, "too_many_uploads")
-		return
-	}
+	stored, err := s.store.AddAttachment(r.Context(), a, s.attachmentQuota())
 	if err != nil {
-		internalError(w, r, err)
+		uploadFailed(w, r, err)
 		return
 	}
 	// Size and kind, never the file or its name.
@@ -129,17 +161,10 @@ func (s *Server) handleCopyAttachment(w http.ResponseWriter, r *http.Request) {
 		gateFailed(w, r, err)
 		return
 	}
-	stored, err := s.store.CopyAttachment(r.Context(), req.AttachmentID, c.ID, me)
+	stored, err := s.store.CopyAttachment(r.Context(), req.AttachmentID, c.ID, me, s.attachmentQuota())
 	leave()
-	switch {
-	case errors.Is(err, store.ErrTooManyUploads):
-		writeError(w, http.StatusTooManyRequests, "too_many_uploads")
-		return
-	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "not_found")
-		return
-	case err != nil:
-		internalError(w, r, err)
+	if err != nil {
+		uploadFailed(w, r, err)
 		return
 	}
 	s.audit(r, auditUpload, target(store.AuditAttachment, stored.ID, ""), inChannel(c),

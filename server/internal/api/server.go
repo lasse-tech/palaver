@@ -243,14 +243,14 @@ const (
 func ServerName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
-	return name, n > 0 && n <= maxServerNameLen
+	return name, n > 0 && n <= maxServerNameLen && plainLine(name)
 }
 
 // ServerSubtitle trims a server subtitle and reports whether it fits (0 to 64
 // characters; empty: none); for PATCH /api/server and palaverd profile.
 func ServerSubtitle(subtitle string) (string, bool) {
 	subtitle = strings.TrimSpace(subtitle)
-	return subtitle, utf8.RuneCountInString(subtitle) <= maxServerSubtitleLen
+	return subtitle, utf8.RuneCountInString(subtitle) <= maxServerSubtitleLen && plainLine(subtitle)
 }
 
 // handleUpdateServer changes the server's name and/or subtitle; an absent

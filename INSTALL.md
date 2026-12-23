@@ -62,7 +62,8 @@ Placeholders in the commands:
 | 20–30 people with screen sharing | 2 cores | 4 GB | 40 GB |
 
 - bandwidth: ~1 Mbit/s per person in voice, +3–4 Mbit/s per viewer of a 1080p screen share, +0.2–2 Mbit/s per viewer and camera (by tile size)
-- attachments: up to 25 MiB each, stored in the database
+- attachments: up to 25 MiB each, stored in the database; at most 1 GB per member and 10 GB per server
+  ([configurable](#configuration-reference)), backups need as much again
 
 Open ports to the server:
 
@@ -132,10 +133,10 @@ sudo apt update
 
 ## 4. Palaver package
 
-Install `palaver-server`.
+Install `palaver-server` and `palaver-livekit`.
 
 ```sh
-sudo apt install palaver-server
+sudo apt install palaver-server palaver-livekit
 ```
 
 Show the installed version.
@@ -201,19 +202,7 @@ sudo chmod 600 /opt/palaver/etc/palaverd.env
 
 ## 7. LiveKit
 
-Download LiveKit 1.13.7 from GitHub and verify it; the line must end in `OK`.
-
-```sh
-curl -fLO https://github.com/livekit/livekit/releases/download/v1.13.7/livekit_1.13.7_linux_amd64.tar.gz
-echo "6634aeeb2fb1366b6723708ae4320b9d5408106a4c63457c5e845ae3979c90e2  livekit_1.13.7_linux_amd64.tar.gz" | sha256sum -c
-```
-
-Unpack and install the binary.
-
-```sh
-tar -xzf livekit_1.13.7_linux_amd64.tar.gz livekit-server
-sudo install -m 755 livekit-server /opt/palaver/bin/livekit-server
-```
+LiveKit and its service come with the package `palaver-livekit` ([step 4](#4-palaver-package)).
 
 Open `/opt/palaver/etc/livekit.yaml` in an editor.
 
@@ -251,39 +240,6 @@ Make it readable by `palaver` only.
 ```sh
 sudo chown palaver:palaver /opt/palaver/etc/livekit.yaml
 sudo chmod 600 /opt/palaver/etc/livekit.yaml
-```
-
-Open `/etc/systemd/system/livekit.service` in an editor.
-
-```sh
-sudo vi /etc/systemd/system/livekit.service
-```
-
-Content:
-
-```ini
-[Unit]
-Description=LiveKit media server for Palaver
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=palaver
-Group=palaver
-ExecStart=/opt/palaver/bin/livekit-server --config /opt/palaver/etc/livekit.yaml
-Restart=on-failure
-RestartSec=2
-LogNamespace=palaver
-LimitNOFILE=65536
-
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-
-[Install]
-WantedBy=multi-user.target
 ```
 
 ## 8. nginx and certificate
@@ -545,13 +501,6 @@ Stop and disable the services.
 sudo systemctl disable --now palaverd livekit
 ```
 
-Remove the LiveKit unit.
-
-```sh
-sudo rm /etc/systemd/system/livekit.service
-sudo systemctl daemon-reload
-```
-
 Remove the nginx site and reload nginx.
 
 ```sh
@@ -559,16 +508,10 @@ sudo rm /etc/nginx/sites-enabled/palaver /etc/nginx/sites-available/palaver
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Remove LiveKit.
+Remove the packages with their snippet, journal and log rotation settings.
 
 ```sh
-sudo rm /opt/palaver/bin/livekit-server
-```
-
-Remove the package with its snippet, journal and log rotation settings.
-
-```sh
-sudo apt purge palaver-server
+sudo apt purge palaver-livekit palaver-server
 ```
 
 Remove the repository.
@@ -714,6 +657,8 @@ sudo systemctl restart livekit
 | `PALAVER_TRUSTED_PROXIES` | localhost | addresses or CIDR prefixes of reverse proxies for `X-Forwarded-For`, comma-separated |
 | `PALAVER_AUDIT_DAYS` | `14` | retention of the audit log (with IP addresses) in days |
 | `PALAVER_PENDING_DAYS` | – | accounts no admin let in are deleted this many days after sign-up; unset: never |
+| `PALAVER_ATTACHMENTS_MEMBER_MB` | `1024` | storage for one member's attachments in MiB, admins included; at the limit new uploads are refused, nothing is deleted |
+| `PALAVER_ATTACHMENTS_SERVER_MB` | `10240` | storage for all attachments in MiB; keep it well below the free space of the database's disk |
 | `PALAVER_WEB_URL` | – | web client address if not `/` (same host as `PALAVER_PUBLIC_URL`) |
 | `PALAVER_DOGAN_URL` | `https://www.lasse-tech.de/dogan` | Dogan reporting; `off`: never report, the owner is not asked |
 | `PALAVER_DOGAN_ENROLL` | – | one-time Dogan enrollment code; counts as the owner's consent |
@@ -728,11 +673,11 @@ sudo systemctl restart livekit
 | Path | Content |
 |---|---|
 | `/opt/palaver/bin/palaverd` | app server (package) |
-| `/opt/palaver/bin/livekit-server` | LiveKit |
+| `/opt/palaver/bin/livekit-server` | LiveKit (package `palaver-livekit`) |
 | `/opt/palaver/web/` | web client (package) |
 | `/opt/palaver/etc/` | `palaverd.env`, `livekit.yaml` (user `palaver` only) |
 | `/usr/lib/systemd/system/palaverd.service` | service (package) |
-| `/etc/systemd/system/livekit.service` | LiveKit service |
+| `/usr/lib/systemd/system/livekit.service` | LiveKit service (package `palaver-livekit`) |
 | `/etc/systemd/journald@palaver.conf` | journal retention (package) |
 | `/etc/nginx/sites-available/palaver` | nginx site |
 | `/etc/nginx/snippets/palaver-web.conf` | web client, CSP (package) |

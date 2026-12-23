@@ -135,7 +135,8 @@ type hub struct {
 	seq uint64
 	// signingIn bounds connections waiting for sign-in.
 	signingIn chan struct{}
-	// pending counts them per address (ipKey), so one source cannot take the pool.
+	// pending counts them per source.near and source.wide, so one source
+	// cannot take the pool.
 	pending map[string]int
 }
 
@@ -256,10 +257,11 @@ func (h *hub) RefreshAll() {
 }
 
 // beginSignIn holds a sign-in place for from; false if from or all places are taken.
-func (h *hub) beginSignIn(from string) bool {
+func (h *hub) beginSignIn(from source) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.pending[from] >= eventsSigningInPerIP {
+	if h.pending[from.near] >= eventsSigningInPerIP ||
+		(from.wide != "" && h.pending[from.wide] >= eventsSigningInPerIP*wideFactor) {
 		return false
 	}
 	select {
@@ -267,17 +269,22 @@ func (h *hub) beginSignIn(from string) bool {
 	default:
 		return false
 	}
-	h.pending[from]++
+	h.pending[from.near]++
+	if from.wide != "" {
+		h.pending[from.wide]++
+	}
 	return true
 }
 
 // endSignIn frees the place beginSignIn held.
-func (h *hub) endSignIn(from string) {
+func (h *hub) endSignIn(from source) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	<-h.signingIn
-	if h.pending[from]--; h.pending[from] <= 0 {
-		delete(h.pending, from)
+	for _, key := range []string{from.near, from.wide} {
+		if h.pending[key]--; h.pending[key] <= 0 {
+			delete(h.pending, key)
+		}
 	}
 }
 

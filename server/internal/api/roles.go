@@ -33,7 +33,7 @@ type roleJSON struct {
 func validRoleName(name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	n := utf8.RuneCountInString(name)
-	return name, n > 0 && n <= maxRoleNameLen
+	return name, n > 0 && n <= maxRoleNameLen && plainLine(name)
 }
 
 // roleError answers the store errors of role changes.

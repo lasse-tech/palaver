@@ -1,0 +1,13 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 lasse tech, Lars Gossard
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# palaver-livekit postrm: systemd forgets the removed unit.
+# /opt/palaver/etc/livekit.yaml stays, also on purge.
+set -e
+
+if { [ "$1" = remove ] || [ "$1" = purge ]; } && [ -d /run/systemd/system ]; then
+	systemctl daemon-reload
+fi
+
+exit 0

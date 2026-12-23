@@ -18,10 +18,60 @@ var (
 	ErrTooManyUploads = errors.New("too many pending uploads")
 	// ErrInvalidAttachment: not the author's unclaimed upload in the channel.
 	ErrInvalidAttachment = errors.New("invalid attachment")
+	// ErrMemberQuota: the file does not fit into AttachmentQuota.Member.
+	ErrMemberQuota = errors.New("member's attachment quota exceeded")
+	// ErrServerQuota: the file does not fit into AttachmentQuota.Server.
+	ErrServerQuota = errors.New("server's attachment quota exceeded")
 )
 
 // MaxPendingUploads is the per-user limit of unclaimed uploads.
 const MaxPendingUploads = 20
+
+// AttachmentQuota caps the bytes of all stored files, posters included.
+type AttachmentQuota struct {
+	Member, Server int64
+}
+
+// attachmentLock serializes reserveAttachment (pg_advisory_xact_lock).
+const attachmentLock = 0x70616c61747461 // "palatta"
+
+// attachmentBytes is the stored size of one row of attachments.
+const attachmentBytes = `size + coalesce(octet_length(poster), 0)`
+
+// reserveAttachment checks that uploader may store size more bytes. It holds
+// attachmentLock until tx ends, so parallel uploads cannot overrun the quota.
+func reserveAttachment(ctx context.Context, tx pgx.Tx, uploader, size int64, q AttachmentQuota) error {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(attachmentLock)); err != nil {
+		return fmt.Errorf("lock attachments: %w", err)
+	}
+	var pending, member, server int64
+	if err := tx.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE uploader_id = $1 AND message_id IS NULL),
+		       coalesce(sum(`+attachmentBytes+`) FILTER (WHERE uploader_id = $1), 0)::bigint,
+		       coalesce(sum(`+attachmentBytes+`), 0)::bigint
+		FROM attachments`, uploader).Scan(&pending, &member, &server); err != nil {
+		return fmt.Errorf("sum attachments: %w", err)
+	}
+	switch {
+	case pending >= MaxPendingUploads:
+		return ErrTooManyUploads
+	case member+size > q.Member:
+		return ErrMemberQuota
+	case server+size > q.Server:
+		return ErrServerQuota
+	}
+	return nil
+}
+
+// AttachmentUsage returns the bytes of all stored files, posters included.
+func (s *Store) AttachmentUsage(ctx context.Context) (int64, error) {
+	var n int64
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(sum(`+attachmentBytes+`), 0)::bigint FROM attachments`).
+		Scan(&n); err != nil {
+		return 0, fmt.Errorf("sum attachments: %w", err)
+	}
+	return n, nil
+}
 
 // Attachment is a message's file without content; stored unencrypted
 // (docs/e2ee.md).
@@ -46,20 +96,21 @@ type NewAttachment struct {
 }
 
 // AddAttachment stores an uploaded file that no message carries yet.
-// ErrTooManyUploads if the uploader has MaxPendingUploads waiting.
-func (s *Store) AddAttachment(ctx context.Context, a NewAttachment) (Attachment, error) {
+// ErrTooManyUploads if the uploader has MaxPendingUploads waiting,
+// ErrMemberQuota or ErrServerQuota if it does not fit into q.
+func (s *Store) AddAttachment(ctx context.Context, a NewAttachment, q AttachmentQuota) (Attachment, error) {
 	out := Attachment{Name: a.Name, Kind: a.Kind, Type: a.Type, Size: int64(len(a.Data)),
 		Width: a.Width, Height: a.Height}
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO attachments (channel_id, uploader_id, name, kind, type, size, width, height, data)
-		SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9
-		WHERE (SELECT count(*) FROM attachments WHERE uploader_id = $2 AND message_id IS NULL) < $10
-		RETURNING id`,
-		a.ChannelID, a.UploaderID, a.Name, a.Kind, a.Type, len(a.Data), a.Width, a.Height, a.Data,
-		MaxPendingUploads).Scan(&out.ID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Attachment{}, ErrTooManyUploads
-	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := reserveAttachment(ctx, tx, a.UploaderID, out.Size, q); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO attachments (channel_id, uploader_id, name, kind, type, size, width, height, data)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			RETURNING id`,
+			a.ChannelID, a.UploaderID, a.Name, a.Kind, a.Type, len(a.Data), a.Width, a.Height, a.Data).Scan(&out.ID)
+	})
 	if err != nil {
 		return Attachment{}, fmt.Errorf("store attachment: %w", err)
 	}
@@ -67,29 +118,29 @@ func (s *Store) AddAttachment(ctx context.Context, a NewAttachment) (Attachment,
 }
 
 // CopyAttachment copies a file as uploader's unclaimed upload in another
-// channel (forwarding); access unchecked. ErrTooManyUploads,
+// channel (forwarding); access unchecked. Errors as AddAttachment, and
 // ErrNotFound if the file is gone.
-func (s *Store) CopyAttachment(ctx context.Context, attachmentID, toChannel, uploader int64) (Attachment, error) {
+func (s *Store) CopyAttachment(ctx context.Context, attachmentID, toChannel, uploader int64, q AttachmentQuota) (Attachment, error) {
 	var out Attachment
-	err := s.pool.QueryRow(ctx, `
-		WITH pending AS (SELECT count(*) AS n FROM attachments WHERE uploader_id = $3 AND message_id IS NULL)
-		INSERT INTO attachments (channel_id, uploader_id, name, kind, type, size, width, height, data, poster)
-		SELECT $2, $3, a.name, a.kind, a.type, a.size, a.width, a.height, a.data, a.poster
-		FROM attachments a, pending
-		WHERE a.id = $1 AND pending.n < $4
-		RETURNING id, name, kind, type, size, width, height, poster IS NOT NULL`,
-		attachmentID, toChannel, uploader, MaxPendingUploads).
-		Scan(&out.ID, &out.Name, &out.Kind, &out.Type, &out.Size, &out.Width, &out.Height, &out.Poster)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var size int64
+		if err := tx.QueryRow(ctx, `SELECT `+attachmentBytes+` FROM attachments WHERE id = $1`, attachmentID).
+			Scan(&size); err != nil {
+			return err
+		}
+		if err := reserveAttachment(ctx, tx, uploader, size, q); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+			INSERT INTO attachments (channel_id, uploader_id, name, kind, type, size, width, height, data, poster)
+			SELECT $2, $3, name, kind, type, size, width, height, data, poster
+			FROM attachments WHERE id = $1
+			RETURNING id, name, kind, type, size, width, height, poster IS NOT NULL`,
+			attachmentID, toChannel, uploader).
+			Scan(&out.ID, &out.Name, &out.Kind, &out.Type, &out.Size, &out.Width, &out.Height, &out.Poster)
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		var exists bool
-		if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE id = $1)`, attachmentID).
-			Scan(&exists); err != nil {
-			return Attachment{}, fmt.Errorf("look up attachment: %w", err)
-		}
-		if !exists {
-			return Attachment{}, ErrNotFound
-		}
-		return Attachment{}, ErrTooManyUploads
+		return Attachment{}, ErrNotFound
 	}
 	if err != nil {
 		return Attachment{}, fmt.Errorf("copy attachment: %w", err)

@@ -252,7 +252,7 @@ lint: client-deps web-android web
 	awk -v required="$(REQUIRED_TARGETS)" -v bat=1 -f scripts/make-lint.awk Makefile.bat
 	$(if $(INTERNAL_MK),awk -v required= -f scripts/make-lint.awk $(INTERNAL_MK))
 	cd server && golangci-lint run ./...
-	shellcheck scripts/*.sh deploy/palaver-server/postinst deploy/palaver-server/prerm deploy/palaver-server/postrm
+	shellcheck -x scripts/*.sh $(foreach p,palaver-server palaver-livekit,$(addprefix deploy/$(p)/,postinst prerm postrm))
 	scripts/check-guides.sh
 	cd client && $(NPM) run lint
 	$(GRADLE) lint
